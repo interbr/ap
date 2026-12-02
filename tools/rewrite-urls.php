@@ -36,7 +36,8 @@ foreach ($rii as $file) {
     $path  = $file->getPathname();
     $rel   = substr($path, strlen(rtrim($root, '/')) + 1);
     if ($rel === 'php' || str_starts_with($rel, 'php/')) {
-        continue; // libraries/config: no web URLs, and code like ("/"...) must not be touched
+        continue; // safety net: a stray php/ dir would carry no web URLs,
+                  // and code like ("/"...) must not be touched
     }
     $dir   = dirname($rel);
     // 'index.php' -> depth 0; 'answer/x.php' -> depth 1; 'a/b/x.php' -> depth 2
