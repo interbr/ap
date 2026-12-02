@@ -44,4 +44,4 @@ No credentials, personal data or generated artifacts are tracked in git.
 
 ---
 
-Project page: <https://hdfepp.interlectual.org> · Contact: see the imprint on hdfepp.io
+Contact: see the imprint on hdfepp.io
