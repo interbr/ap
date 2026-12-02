@@ -2,3 +2,10 @@
 php/configuration.php
 html/misc/.auth.conf
 
+
+# Generated subdir test copy
+copy of the app under html/<subdir> -- regenerate with tools/make-subdir-copy.sh
+html/dev/
+
+# Test DB dump (contains personal data of real agents)
+content/sql-hdfepp-test.sql
