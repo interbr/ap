@@ -105,6 +105,7 @@ try {
     $msg     = strip_tags($questionText);
     $mail    = new PHPMailer();
     $mail->IsSendmail();
+    $mail->CharSet = 'UTF-8'; // send all mail as proper UTF-8
 
     $fromEmail = $GLOBALS['siteemail'] ?? ('no-reply@' . ($_SERVER['SERVER_NAME'] ?? 'localhost'));
     $fromName  = $GLOBALS['aphost'] ?? 'Question-Answer System';

@@ -20,12 +20,13 @@ $questionSubject = strip_tags($excuserow['subject']);
 };
 if (mysqli_affected_rows($dbhandle) > 0) {
 
-$subject = "Sorry, Question not answered: ".strip_tags(utf8_decode($questionSubject));
+$subject = "Sorry, Question not answered: ".strip_tags($questionSubject);
 $msg = $questionText;
 
 // send mail
 $mail = new PHPMailer();
 $mail->IsSendmail();
+    $mail->CharSet = 'UTF-8'; // send all mail as proper UTF-8
 $mail->SetFrom('no-reply@amored-police.org', 'idea.amored-police.com question-answer-system');
 $mail->AddReplyTo('no-reply@amored-police.org','idea.amored-police.com question-answer-system');
 $mail->AddAddress($questionEmail);
@@ -33,11 +34,11 @@ if ( $GLOBALS["sentInBCC"] == '1' ) {
   $mail->AddBCC($GLOBALS["sentInBCCAddress"]); }
 $mail->Subject = $subject;
 $mail->IsHTML(false);
-$mail->Body = 'Sorry, this is to inform you that your question with subject: '.utf8_decode($questionSubject).'
+$mail->Body = 'Sorry, this is to inform you that your question with subject: '.$questionSubject.'
 wasn\'t answered.
 
 The Question was:
-'.utf8_decode($msg).'
+'.$msg.'
 
 Five agents who received this question had 90 minutes to answer the question.
 

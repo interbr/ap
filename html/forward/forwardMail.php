@@ -168,7 +168,7 @@ $timedisplay = date('c',$timetoanswer);
 $timetomeet = strtotime('-60 minutes', $timetoanswer);
 $timetomeetdisplay = gmdate('D, H:i:s',$timetomeet);
 
-$subject = "Forwarded Question: ".strip_tags(utf8_decode($questionSubject))." -- Please answer quick or forward again!";
+$subject = "Forwarded Question: ".strip_tags($questionSubject)." -- Please answer quick or forward again!";
 $msg = strip_tags($questionText);
 
 $writeForwardedAgentData = "UPDATE answer_access SET $agentcodeForwarding = '".$dbhandle->real_escape_string($forwardedAuthorID)."', $forwardingSessionIDCol = '".$dbhandle->real_escape_string($forwardedAgentSessionID)."' WHERE questionID = '".$dbhandle->real_escape_string($_GET["id"])."'";
@@ -183,6 +183,7 @@ $dbhandle->query($setAgentBusy);
 $mail = new PHPMailer();
 // Set PHPMailer to use the sendmail transport
 $mail->IsSendmail();
+    $mail->CharSet = 'UTF-8'; // send all mail as proper UTF-8
 //Set who the message is to be sent from
 $mail->SetFrom('no-reply@amored-police.org', 'idea.amored-police.com question-answer-system');
 //Set an alternative reply-to address
@@ -197,11 +198,11 @@ $mail->IsHTML(false);
 //Read an HTML message body from an external file, convert referenced images to embedded, convert HTML into a basic plain-text alternative body
 $mail->Body = 'You just received a forwarded question!
 
-It has the subject: '.utf8_decode($questionSubject).'
+It has the subject: '.$questionSubject.'
 It is sorted to the following categories: '.$categories.'
 
 The Question is:
-'.utf8_decode($msg).'
+'.$msg.'
 
 You and the other four agents who received this question will have 90 minutes to answer this question. Why not meet in 30 minutes (GMT '.$timetomeetdisplay.')?
 GMT (Greenwich mean time) is i.e. Berlin-time -2, Chicago-time +6, Hong-Kong-time -8 ...
