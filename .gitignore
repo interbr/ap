@@ -9,3 +9,4 @@ html/dev/
 
 # Test DB dump (contains personal data of real agents)
 content/sql-hdfepp-test.sql
+html/php
