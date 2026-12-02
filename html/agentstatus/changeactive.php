@@ -1,65 +1,113 @@
-<?php 
-define('__ROOT__', dirname(dirname(__FILE__))); 
-require_once(__ROOT__.'/../php/configuration.php'); //a file with configurations
-$dbhandle = new mysqli('localhost', 'ap-db-client', $GLOBALS["dbpw"], 'amored-police');
-if (isset($_GET['email']) && preg_match('/^([a-zA-Z0-9])+([a-zA-Z0-9\._-])*@([a-zA-Z0-9_-])+([a-zA-Z0-9\._-]+)+$/',
- $_GET['email'])) {
- $email = strip_tags($_GET['email']);
+<?php
+declare(strict_types=1);
+
+define('__ROOT__', dirname(dirname(__FILE__)));
+require_once __ROOT__ . '/../php/configuration.php';
+
+header('Content-Type: text/html; charset=utf-8');
+
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
+try {
+    $db = new mysqli($GLOBALS['dbHost'], $GLOBALS['dbUser'], $GLOBALS['dbpw'], $GLOBALS['db']);
+    $db->set_charset('utf8mb4');
+} catch (Throwable $e) {
+    error_log('DB connection error: ' . $e->getMessage());
+    http_response_code(500);
+    echo '<div class="textdiv">Server error. Please try again later.</div>';
+    exit;
 }
-if (isset($_GET['pcode']) && (strlen($_GET['pcode']) == 32))
- {
- $pcode = strip_tags($_GET['pcode']);
-}
-if (isset($_GET['status']) && (strlen($_GET['status']) == 1))
- {
- $activestatuswanted = strip_tags($_GET['status']);
+
+function h(string $s): string {
+    return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-if (isset($email) && isset($pcode) && isset($activestatuswanted)) {
+$emailRaw = $_GET['email'] ?? '';
+$pcodeRaw = $_GET['pcode'] ?? '';
+$statusRaw = $_GET['status'] ?? '';
 
- $query_change_agent_status = "SELECT * FROM agents WHERE(email ='".$dbhandle->real_escape_string($email)."' AND pcode='".$dbhandle->real_escape_string($pcode)."')LIMIT 1";
- $dbhandle->query($query_change_agent_status);
-?>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
-		<head>
-		<title><?php echo $GLOBALS["sitetitle"] ?></title>
-		<meta charset="UTF-8">
-		<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
-		<meta name="description" content="Platform for people to write to and get questions answered by other people.">
-		<link rel="stylesheet" href="/css/styles.css">
-		<link rel="shortcut icon" href="/favicon.ico" type="image/x-icon">
-		<link rel="icon" href="/favicon.ico" type="image/x-icon">
-		</head>
-		<body>
-		<span class="aptitle"><a href="/"><?php echo $GLOBALS["titleslogan"] ?></a></span><br /><br />
-        	<div class="page">
-		<div class="textdiv"><?php echo $GLOBALS["bodyslogan"] ?></div>
-<div class="textdiv"><?php
- if (mysqli_affected_rows($dbhandle) == 1)
- {
-	$query_active = $dbhandle->query("SELECT active FROM agents WHERE(email ='".$dbhandle->real_escape_string($email)."' AND pcode='".$dbhandle->real_escape_string($pcode)."')LIMIT 1");
-    while($active_row = $query_active->fetch_assoc()) {
-	$activestatus = $active_row['active'];
-	};
-	
- if ( $activestatuswanted == $activestatus ) {
- echo "You are already "; if ($activestatuswanted == '1') { echo "active"; } else { echo "paused"; }; }
- else {
- $query_change_agent_status2 = "UPDATE agents SET active='".$dbhandle->real_escape_string($activestatuswanted)."' WHERE(email ='".$dbhandle->real_escape_string($email)."' AND pcode='".$dbhandle->real_escape_string($pcode)."')LIMIT 1";
- $dbhandle->query($query_change_agent_status2);
- echo "You are now "; if ($activestatuswanted == '1') { echo "active"; } else { echo "paused"; };
- };
-
- } else {
- echo 'Oops! Your status could not be changed. Please recheck the link or contact the system administrator.';
-
- }
+// Validate inputs
+if (!filter_var($emailRaw, FILTER_VALIDATE_EMAIL)) {
+    $error = 'Invalid email address.';
+} elseif (!is_string($pcodeRaw) || strlen($pcodeRaw) !== 32) {
+    $error = 'Invalid activation code.';
+} elseif (!in_array($statusRaw, ['0', '1'], true)) {
+    $error = 'Invalid status.';
 } else {
- echo '<div>Error Occured.</div>';
+    $email = mb_strtolower(trim($emailRaw));
+    $pcode = $pcodeRaw;
+    $activestatuswanted = (int)$statusRaw;
+    $error = null;
 }
-mysqli_close($dbhandle);
+
 ?>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title><?php echo h($GLOBALS['sitetitle'] ?? ''); ?></title>
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="description" content="Platform for people to write to and get questions answered by other people.">
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<span class="aptitle"><a href="/"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
+<div class="page">
+    <div class="textdiv"><?php echo h($GLOBALS['bodyslogan'] ?? ''); ?></div>
+    <div class="textdiv">
+<?php
+
+if (!empty($error)) {
+    echo '<div>' . h($error) . '</div>';
+    $db->close();
+    echo '</div></div></body></html>';
+    exit;
+}
+
+try {
+    // Fetch current active status
+    $selectSql = 'SELECT active FROM agents WHERE email = ? AND pcode = ? LIMIT 1';
+    $stmt = $db->prepare($selectSql);
+    $stmt->bind_param('ss', $email, $pcode);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $row = $result->fetch_assoc();
+    $stmt->close();
+
+    if (!$row) {
+        echo 'Oops! Your status could not be changed. Please recheck the link or contact the system administrator.';
+        $db->close();
+        echo '</div></div></body></html>';
+        exit;
+    }
+
+    $currentActive = (int)$row['active'];
+
+    if ($currentActive === $activestatuswanted) {
+        echo 'You are already ' . ($activestatuswanted === 1 ? 'active' : 'paused') . '.';
+    } else {
+        $updateSql = 'UPDATE agents SET active = ? WHERE email = ? AND pcode = ? LIMIT 1';
+        $ustmt = $db->prepare($updateSql);
+        $ustmt->bind_param('iss', $activestatuswanted, $email, $pcode);
+        $ustmt->execute();
+        $affected = $ustmt->affected_rows;
+        $ustmt->close();
+
+        if ($affected >= 1) {
+            echo 'You are now ' . ($activestatuswanted === 1 ? 'active' : 'paused') . '.';
+        } else {
+            // No row updated — possible concurrent change or identical data
+            echo 'No changes were made. (Did you already set this status?)';
+        }
+    }
+} catch (Throwable $e) {
+    error_log('changeactive error: ' . $e->getMessage());
+    echo 'An error occurred while updating your status. Please try again later.';
+}
+
+$db->close();
+?>
+    </div>
 </div>
-</div>
-		</body>
+</body>
 </html>

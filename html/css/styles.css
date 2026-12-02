@@ -1,54 +1,166 @@
+/* --------------------------------------------------
+   ORIGINAL CSS (kept as-is)
+-------------------------------------------------- */
+
 html,
 button,
 input,
 select,
 textarea {
-	font-family: Verdana, Geneva, sans-serif;
-	font-size: 100%;
-	-webkit-text-size-adjust: 100%;
+    font-family: Verdana, Geneva, sans-serif;
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
 }
+
 textarea { width: 500px; }
-body { margin:20px 0px; padding:0px; text-align:center; background:#aaa url('/css/background.jpg') no-repeat center top; font-size: 14px; }
-.page { 
-	margin: 0 auto; 
-	padding: 20px 10px 20px 10px; 
-	width: 600px; 
-	background: #ddd;
-	border: 1px solid #fff;
-	
+
+body {
+    margin:20px 0px;
+    padding:0px;
+    text-align:center;
+    background:#aaa url('/css/background.jpg') no-repeat center top;
+    font-size: 14px;
 }
+
+.page {
+    margin: 0 auto;
+    padding: 20px 10px 20px 10px;
+    width: 600px;
+    background: #ddd;
+    border: 1px solid #fff;
+}
+
 .textdiv {
-	background: #fff;
-	margin: 10px 20px 10px 20px;
-	padding: 10px;
-	border: 1px solid #ccc;
-	
-	max-width: 540px;
+    background: #fff;
+    margin: 10px 20px 10px 20px;
+    padding: 10px;
+    border: 1px solid #ccc;
+    max-width: 540px;
 }
+
 .aptitle { color: #fff; font-size: 18px; font-family: courier; }
 .aptitle a { color: #fff; text-decoration: underline; }
 .aptitle a:hover { text-decoration: underline overline; }
 .aptitle a:focus { outline: none; }
-#categorizeQuestion ul{
+
+#categorizeQuestion ul {
     width:400px;
     margin:0px auto;
-	text-align: left;
-	list-style: none;
+    text-align: left;
+    list-style: none;
 }
-#signupFormDiv ul, #changeFormDiv ul{
+
+#signupFormDiv ul,
+#changeFormDiv ul {
     width:400px;
     margin:0px auto;
-	text-align: left;
-	list-style: none;
+    text-align: left;
+    list-style: none;
 }
+
 #previewQuestionInfo { display: none; }
-#saveAnswerButton {  }
 #buttonCategorizeQuestion_2 { display: none; }
 
-#answerSystemDiv { margin: 0 auto; width: 540px; height: 400px; }
-#answerPad { width: 540px; height: 300px; }
+#answerSystemDiv {
+    margin: 0 auto;
+    width: 540px;
+    height: 400px;
+}
 
-label.error { 
-	float: right; 
-	color: red;
+#answerPad {
+    width: 540px;
+    height: 300px;
+}
+
+label.error {
+    float: right;
+    color: red;
+}
+
+
+/* --------------------------------------------------
+   NEW RESPONSIVE CSS (overrides the fixed widths)
+-------------------------------------------------- */
+
+/* PAGE WRAPPER — now fully responsive */
+.page {
+    margin: 0 auto;
+    padding: 20px 10px;
+    background: #ddd;
+    border: 1px solid #fff;
+    width: 100%;
+    max-width: 600px;
+    box-sizing: border-box;
+}
+
+/* TEXT BLOCKS — responsive inside the flexible page */
+.textdiv {
+    background: #fff;
+    margin: 10px auto;
+    padding: 10px;
+    border: 1px solid #ccc;
+    width: 100%;
+    max-width: 540px;
+    box-sizing: border-box;
+}
+
+/* Make textarea responsive */
+textarea {
+    width: 100%;
+    max-width: 500px;
+    box-sizing: border-box;
+}
+
+/* Forms */
+#categorizeQuestion ul,
+#signupFormDiv ul,
+#changeFormDiv ul {
+    width: 100%;
+    max-width: 400px;
+    margin: 0 auto;
+    padding: 0 10px;
+    text-align: left;
+    list-style: none;
+    box-sizing: border-box;
+}
+
+/* Answer system */
+#answerSystemDiv,
+#answerPad {
+    width: 100%;
+    max-width: 540px;
+    margin: 0 auto;
+    box-sizing: border-box;
+    padding: 0 10px;
+}
+
+#answerSystemDiv { height: 400px; }
+#answerPad { height: 300px; }
+
+/* RESPONSIVE FIX FOR SMALL SCREENS */
+@media (max-width: 800px) {
+    body {
+        margin: 10px 0;
+    }
+
+    .page {
+        border: none;
+        width: 100%;
+        max-width: 100%;
+        padding: 15px 5px;
+    }
+
+    .textdiv {
+        margin: 10px 5px;
+        max-width: calc(100% - 10px);
+    }
+
+    #categorizeQuestion ul,
+    #signupFormDiv ul,
+    #changeFormDiv ul,
+    #answerSystemDiv,
+    #answerPad {
+        max-width: 100%;
+        padding: 0 5px;
+    }
 }

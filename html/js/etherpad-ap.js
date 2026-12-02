@@ -2,11 +2,11 @@
 
   $.fn.pad = function( options ) {
     var settings = {
-      'host'              : 'http://localhost:9001',
+      'host'              : 'https://hdfepp.io/pad',
       'baseUrl'           : '/p/',
       'showControls'      : false,
-      'showChat'          : false,
-      'showLineNumbers'   : true,
+      'showChat'          : true,
+      'showLineNumbers'   : false,
       'userName'          : 'unnamed',
       'useMonospaceFont'  : true,
       'noColors'          : false,

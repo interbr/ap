@@ -3,7 +3,7 @@ define('__ROOT__', dirname(dirname(__FILE__)));
 require_once(__ROOT__.'/php/configuration.php'); //a file with configurations
 require_once (__ROOT__.'/php/class.phpmailer.php');
 
-$dbhandle = new mysqli('localhost', 'ap-db-client', $GLOBALS["dbpw"], 'amored-police');
+$dbhandle = new mysqli($GLOBALS['dbHost'], $GLOBALS['dbUser'], $GLOBALS["dbpw"], $GLOBALS['db']);
 $timeold = strtotime("+5 minutes");
 $checkOldQuestions = $dbhandle->query("SELECT * FROM answer_access WHERE old = '0' AND timetoanswerSession < $timeold");
 $oldQuestionResult = array();

@@ -7,7 +7,7 @@ $idNum = $randomString; //generate 12-digit-random-ID that will be assigned to q
 }
 
 function questionOpen () { 
-$dbhandle = new mysqli('localhost', 'ap-db-client', $GLOBALS["dbpw"], 'amored-police');
+$dbhandle = new mysqli($GLOBALS['dbHost'], $GLOBALS['dbUser'], $GLOBALS["dbpw"], $GLOBALS['db']);
 session_start();
 $questionID = $_SESSION['questionID'];
 $openQuestionQuery = $dbhandle->query("SELECT * FROM questions WHERE questionID='".$dbhandle->real_escape_string($questionID)."'");

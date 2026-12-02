@@ -1,39 +1,36 @@
-<?php 
-define('__ROOT__', dirname(dirname(__FILE__))); 
-require_once(__ROOT__.'/../php/answering-system.php'); //a file with etherpad-api-class
-require_once(__ROOT__.'/../php/configuration.php');
-?>
-<?php 
-$instance = new EtherpadLiteClient($GLOBALS["etherpadapikey"], $GLOBALS["etherpadapihost"].'/api');
+<?php
+declare(strict_types=1);
+define('__ROOT__', dirname(dirname(__FILE__)));
+require_once __ROOT__ . '/../php/answering-system.php';
+require_once __ROOT__ . '/../php/configuration.php';
+header('Content-Type: text/html; charset=utf-8');
+$pad = $_REQUEST['pad'] ?? '';
+if ($pad === '') {
+    echo '<div class="textdiv">Invalid pad</div>';
+    exit;
+}
+$instance = new EtherpadLiteClient($GLOBALS['etherpadapikey'], $GLOBALS['etherpadapihost'] . '/api');
 try {
-  $padContents = $instance->getHTML($_GET["pad"]);
-  $answerPreview = strip_tags($padContents->html, '<p><br>');
-  echo "<div class=\"textdiv\">The Answer is as follows:<br /><br /><div style=\"text-align: left\">$answerPreview</div></div>";
-} catch (Exception $e) {
-  // the pad already exists or something else went wrong
-  echo "<div class=\"textdiv\">Etherpad-Error (getText Failed)</div>";
+    $padContents = $instance->getHTML($pad);
+    $answerPreview = strip_tags($padContents->html, '<p><br>');
+    echo '<div class="textdiv">The Answer is as follows:<br /><br /><div style="text-align:left">' . $answerPreview . '</div></div>';
+} catch (Throwable $e) {
+    error_log('savedanswerpreviewTeam Etherpad error: ' . $e->getMessage());
+    echo '<div class="textdiv">Etherpad-Error (getText Failed)</div>';
 }
 ?>
 <div class="textdiv" id="sendAnswer"></div>
 <div id="answerSentResult"></div>
 <script type="text/javascript">
-		function update() {	
-			$.ajax({
-				cache: false,
-				type: 'GET',
-				url: 'answerSentTeam.php?id=<?php echo $_GET["id"]; ?>&pad=<?php echo $_GET["pad"]; ?>',
-				timeout: 2000,
-				success: function(data) {
-				  $("#sendAnswer").html(data);
-				  window.setTimeout(update, 4000);
-				},
-				error: function (XMLHttpRequest, textStatus, errorThrown) {
-				  $("#sendAnswer").html('Timeout contacting server..');
-				  window.setTimeout(update, 8000);
-				}
-			});
-			}
-			$(document).ready(function() {
-				update();
-			});
+function update(){
+    $.ajax({
+        cache:false,
+        type:'GET',
+        url:'answerSentTeam.php?id=<?php echo rawurlencode($_REQUEST['id'] ?? ''); ?>&pad=<?php echo rawurlencode($_REQUEST['pad'] ?? ''); ?>',
+        timeout:2000,
+        success:function(data){ $("#sendAnswer").html(data); window.setTimeout(update,4000); },
+        error:function(){ $("#sendAnswer").html('Timeout contacting server..'); window.setTimeout(update,8000); }
+    });
+}
+$(document).ready(function(){ update(); });
 </script>

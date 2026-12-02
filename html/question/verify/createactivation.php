@@ -1,66 +1,120 @@
 <?php
-define('__ROOT__', dirname(dirname(__FILE__))); 
-require_once(__ROOT__.'/../../php/configuration.php'); //a file with configurations
-$dbhandle = new mysqli('localhost', 'ap-db-client', $GLOBALS["dbpw"], 'amored-police');
-$questionToVerifyQuery = $dbhandle->query("SELECT * FROM questions WHERE questionID='".$dbhandle->real_escape_string($_GET["id"])."'");
-while($questionverifyrow = $questionToVerifyQuery->fetch_assoc()) {
-$questionText = $questionverifyrow['questionText'];
-$emailToVerify = $questionverifyrow['email'];
-$questionSubjectToVerify = $questionverifyrow['subject'];
-$verificationsent = $questionverifyrow['verific_sent'];
-};
-if ( $verificationsent != '1') {
-require_once (__ROOT__.'/../../php/class.phpmailer.php');
-$writeVerificSent = "UPDATE questions SET verific_sent = '1' WHERE questionID = '".$dbhandle->real_escape_string($_GET["id"])."'";
-$dbhandle->query($writeVerificSent);
-            // Create a unique  activation code:
-            $activation = md5(uniqid(rand(), true));
+declare(strict_types=1);
 
-            $query_insert_verify = "INSERT INTO question_verify ( questionID, email, activationkey) VALUES ( '".$dbhandle->real_escape_string($_GET["id"])."', '".$dbhandle->real_escape_string($emailToVerify)."' , '".$dbhandle->real_escape_string($activation)."')";
-			$dbhandle->query($query_insert_verify);
-			mysqli_close($dbhandle);
+define('__ROOT__', dirname(dirname(__FILE__)));
+require_once __ROOT__ . '/../../php/configuration.php';
 
-$subject = "Verify your email for Question: ".utf8_decode($questionSubjectToVerify);			
-$msg = strip_tags($questionText);
+header('Content-Type: text/plain; charset=utf-8');
 
-			// send mail
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
-//Create a new PHPMailer instance
-$mail = new PHPMailer();
-// Set PHPMailer to use the sendmail transport
-$mail->IsSendmail();
-//Set who the message is to be sent from
-$mail->SetFrom('no-reply@amored-police.org',$GLOBALS["aphost"]);
-//Set an alternative reply-to address
-$mail->AddReplyTo('no-reply@amored-police.org',$GLOBALS["aphost"]);
-//Set who the message is to be sent to
-$mail->AddAddress($emailToVerify);
-if ( $GLOBALS["sentInBCC"] == '1' ) {
-  $mail->AddBCC($GLOBALS["sentInBCCAddress"]); }
-//Set the subject line
-$mail->Subject = $subject;
-$mail->IsHTML(false);
-//Read an HTML message body from an external file, convert referenced images to embedded, convert HTML into a basic plain-text alternative body
-$mail->Body = 'You or somebody else wants to ask a question via '.$GLOBALS["aphost"].' with this email-address.
-
-To send the question to five randomly choosen agents now, please click on this link:
-'.$GLOBALS["aphost"].'/question/verify/verify.php?email='.urlencode($emailToVerify).'&key='.$activation.'&id='.$_GET["id"].'
-
-By the way, your question is:
-'.utf8_decode($msg).'
-
-For questions regarding this question-answer-system or suggestions, please feel free to write to '.$GLOBALS["siteemail"].'.';
-
-//Send the message, check for errors
-if(!$mail->Send()) {
-  echo "Mailer Error: " . $mail->ErrorInfo;
-} else {
-  echo "Message sent!";
+try {
+    $db = new mysqli($GLOBALS['dbHost'], $GLOBALS['dbUser'], $GLOBALS['dbpw'], $GLOBALS['db']);
+    $db->set_charset('utf8mb4');
+} catch (Throwable $e) {
+    error_log('createactivation DB connection error: ' . $e->getMessage());
+    http_response_code(500);
+    echo 'Server error';
+    exit;
 }
+
+$id = $_REQUEST['id'] ?? '';
+if (!preg_match('/^[A-Za-z0-9]{12}$/', (string)$id)) {
+    http_response_code(400);
+    echo 'Invalid question id';
+    $db->close();
+    exit;
 }
-else {
-echo "Verification sent already";
-mysqli_close($dbhandle);
-};			
-     
-?>
+
+try {
+    // Fetch question and its verification status
+    $stmt = $db->prepare('SELECT questionText, email, subject, verific_sent FROM questions WHERE questionID = ? LIMIT 1');
+    $stmt->bind_param('s', $id);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $row = $res->fetch_assoc();
+    $stmt->close();
+
+    if (!$row) {
+        echo 'Question not found';
+        $db->close();
+        exit;
+    }
+
+    $questionText = (string)$row['questionText'];
+    $emailToVerify = (string)$row['email'];
+    $questionSubjectToVerify = (string)$row['subject'];
+    $verificationsent = (string)($row['verific_sent'] ?? '0');
+
+    if ($verificationsent === '1') {
+        echo 'Verification sent already';
+        $db->close();
+        exit;
+    }
+
+    // Generate a secure activation key
+    try {
+        $activation = bin2hex(random_bytes(16)); // 32 chars
+    } catch (Throwable $e) {
+        // fallback
+        $activation = bin2hex(random_bytes(8));
+    }
+
+    // Insert or update activation record
+    $ins = 'INSERT INTO question_verify (questionID, email, activationkey) VALUES (?, ?, ?)
+            ON DUPLICATE KEY UPDATE activationkey = VALUES(activationkey)';
+    $istmt = $db->prepare($ins);
+    $istmt->bind_param('sss', $id, $emailToVerify, $activation);
+    $istmt->execute();
+    $istmt->close();
+
+    // Mark verification sent on questions table
+    $ust = $db->prepare('UPDATE questions SET verific_sent = 1 WHERE questionID = ? LIMIT 1');
+    $ust->bind_param('s', $id);
+    $ust->execute();
+    $ust->close();
+
+    // Send verification email
+    require_once __ROOT__ . '/../../php/class.phpmailer.php';
+    $subject = 'Verify your email for Question: ' . $questionSubjectToVerify;
+    $msg = strip_tags($questionText);
+
+    $mail = new PHPMailer();
+    $mail->IsSendmail();
+    $fromEmail = $GLOBALS['siteemail'] ?? 'no-reply@' . ($_SERVER['SERVER_NAME'] ?? 'localhost');
+    $fromName  = $GLOBALS['aphost'] ?? 'Question-Answer System';
+    $mail->SetFrom($fromEmail, $fromName);
+    $mail->AddReplyTo($fromEmail, $fromName);
+    $mail->AddAddress($emailToVerify);
+    if (!empty($GLOBALS['sentInBCC']) && $GLOBALS['sentInBCC'] === '1' && !empty($GLOBALS['sentInBCCAddress'])) {
+        $mail->AddBCC($GLOBALS['sentInBCCAddress']);
+    }
+    $mail->Subject = $subject;
+    $mail->IsHTML(false);
+
+    $host = rtrim($GLOBALS['aphost'] ?? '', '/');
+    $body = [];
+    $body[] = 'You or somebody else wants to ask a question via ' . $host . ' with this email-address.';
+    $body[] = '';
+    $body[] = 'To send the question to five randomly chosen agents now, please click on this link:';
+    $body[] = $host . '/question/verify/verify.php?email=' . rawurlencode($emailToVerify) . '&key=' . rawurlencode($activation) . '&id=' . rawurlencode($id);
+    $body[] = '';
+    $body[] = 'By the way, your question is:';
+    $body[] = $msg;
+    $body[] = '';
+    $body[] = 'For questions regarding this question-answer-system or suggestions, please write to ' . ($GLOBALS['siteemail'] ?? $fromEmail) . '.';
+
+    $mail->Body = implode(PHP_EOL, $body);
+
+    if (!$mail->Send()) {
+        error_log('createactivation mail error: ' . $mail->ErrorInfo);
+        echo 'Mailer Error';
+    } else {
+        echo 'Message sent!';
+    }
+} catch (Throwable $e) {
+    error_log('createactivation error: ' . $e->getMessage());
+    echo 'Server error';
+} finally {
+    $db->close();
+}

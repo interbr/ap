@@ -1,78 +1,128 @@
-<?php 
-define('__ROOT__', dirname(dirname(__FILE__))); 
-require_once(__ROOT__.'/../php/configuration.php'); //a file with configurations
-$dbhandle = new mysqli('localhost', 'ap-db-client', $GLOBALS["dbpw"], 'amored-police');
-$questionid = $_GET["id"];
-$agentcode =  $_GET["agentcode"];
-$whopperQuery = $dbhandle->query("SELECT * FROM answer_whopper WHERE questionID='".$questionid."'");
-while($row = $whopperQuery->fetch_assoc()) {
-$agent1Status = $row['agent1'];
-$agent2Status = $row['agent2'];
-$agent3Status = $row['agent3'];
-$agent4Status = $row['agent4'];
-$agent5Status = $row['agent5'];
-$currentAgentStatus = $row[$agentcode];
-$answered = $row['answered'];
-};
-$dbhandle->close();
-$status = array($agent1Status,$agent2Status,$agent3Status,$agent4Status,$agent5Status);
-$satisfaction = array_sum($status);
+<?php
+declare(strict_types=1);
+define('__ROOT__', dirname(dirname(__FILE__)));
+require_once __ROOT__ . '/../php/configuration.php';
+header('Content-Type: text/html; charset=utf-8');
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
-$agent1status_text = $agent1Status == 1 ? "<span style=\"color: #00ff00;\">Satisfied!</span>" : "<span style=\"color: #ff0000;\">Not Satisfied.</span>";
-$agent2status_text = $agent2Status == 1 ? "<span style=\"color: #00ff00;\">Satisfied!</span>" : "<span style=\"color: #ff0000;\">Not Satisfied.</span>";
-$agent3status_text = $agent3Status == 1 ? "<span style=\"color: #00ff00;\">Satisfied!</span>" : "<span style=\"color: #ff0000;\">Not Satisfied.</span>";
-$agent4status_text = $agent4Status == 1 ? "<span style=\"color: #00ff00;\">Satisfied!</span>" : "<span style=\"color: #ff0000;\">Not Satisfied.</span>";
-$agent5status_text = $agent5Status == 1 ? "<span style=\"color: #00ff00;\">Satisfied!</span>" : "<span style=\"color: #ff0000;\">Not Satisfied.</span>";
+try {
+    $db = new mysqli($GLOBALS['dbHost'], $GLOBALS['dbUser'], $GLOBALS['dbpw'], $GLOBALS['db']);
+    $db->set_charset('utf8mb4');
+} catch (Throwable $e) {
+    error_log('answerwhopper DB connection error: ' . $e->getMessage());
+    http_response_code(500);
+    exit;
+}
+
+$questionid = (string)($_REQUEST['id'] ?? '');
+$agentcode = (string)($_REQUEST['agentcode'] ?? '');
+
+// allow alphanumeric + _ and -
+if ($questionid === '' || !preg_match('/^[A-Za-z0-9_-]+$/', $questionid)) {
+    echo '<div>Invalid request</div>';
+    $db->close();
+    exit;
+}
+
+// restrict agentcode to agent1..agent5
+if (!preg_match('/^agent[1-5]$/', $agentcode)) {
+    echo '<div>Invalid request</div>';
+    $db->close();
+    exit;
+}
+
+try {
+    $stmt = $db->prepare('SELECT agent1, agent2, agent3, agent4, agent5, answered FROM answer_whopper WHERE questionID = ? LIMIT 1');
+    if ($stmt === false) {
+        throw new RuntimeException('Prepare failed: ' . $db->error);
+    }
+    $stmt->bind_param('s', $questionid);
+    $stmt->execute();
+    $stmt->bind_result($a1, $a2, $a3, $a4, $a5, $answered);
+    $fetched = $stmt->fetch();
+    $stmt->close();
+
+    if (!$fetched) {
+        echo '<div>No data</div>';
+        $db->close();
+        exit;
+    }
+
+    $agents = [
+        'agent1' => (int)($a1 ?? 0),
+        'agent2' => (int)($a2 ?? 0),
+        'agent3' => (int)($a3 ?? 0),
+        'agent4' => (int)($a4 ?? 0),
+        'agent5' => (int)($a5 ?? 0),
+    ];
+
+    $currentAgentStatus = (int)($agents[$agentcode] ?? 0);
+    $answered = (int)($answered ?? 0);
+    $satisfaction = array_sum($agents);
+
+    $agentTexts = [];
+    foreach ($agents as $k => $v) {
+        $agentTexts[$k] = $v === 1 ? '<span style="color:#00ff00">Satisfied!</span>' : '<span style="color:#ff0000">Not Satisfied.</span>';
+    }
+} catch (Throwable $e) {
+    error_log('answerwhopper query error: ' . $e->getMessage() . ' | id=' . $questionid);
+    echo '<div>Error</div>';
+    $db->close();
+    exit;
+}
+$db->close();
 ?>
 <div class="textdiv">
 <center>
 <table>
-<tr><td>Agent1 = </td><td><?php echo $agent1status_text; ?></td><td><?php if ( $agentcode == "agent1" ) { echo " You!"; }; ?></td></tr>
-<tr><td>Agent2 = </td><td><?php echo $agent2status_text; ?></td><td><?php if ( $agentcode == "agent2" ) { echo " You!"; }; ?></td></tr>
-<tr><td>Agent3 = </td><td><?php echo $agent3status_text; ?></td><td><?php if ( $agentcode == "agent3" ) { echo " You!"; }; ?></td></tr>
-<tr><td>Agent4 = </td><td><?php echo $agent4status_text; ?></td><td><?php if ( $agentcode == "agent4" ) { echo " You!"; }; ?></td></tr>
-<tr><td>Agent5 = </td><td><?php echo $agent5status_text; ?></td><td><?php if ( $agentcode == "agent5" ) { echo " You!"; }; ?></td></tr>
+<?php for ($i=1;$i<=5;$i++):
+    $code = 'agent' . $i;
+?>
+<tr>
+  <td><?php echo htmlspecialchars("Agent{$i} =", ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
+  <td><?php echo $agentTexts[$code]; ?></td>
+  <td><?php echo $agentcode === $code ? ' You!' : ''; ?></td>
+</tr>
+<?php endfor; ?>
 </table>
 </center><br />
-<?php if ( $currentAgentStatus != "1" ) {
-echo "<div id=\"satisfiedAnswerButton\"><button id=\"clickSatisfiedAnswer_".$_GET["agentcode"]."\">".$_GET["agentcode"].": Satisfied?</button><br /></div><br />"; }
-else {
-echo "<div id=\"cancelSatisfiedAnswerButton\"><button id=\"clickCancelSatisfiedAnswer_".$_GET["agentcode"]."\">".$_GET["agentcode"].": Mark \"Not satisfied\"?</button><br /></div><br />"; }; ?>
-<?php if ( $satisfaction >= "4" ) {
-echo "You are satisfied!<br /><br /><div id=\"previewAnswerButton\"><button id=\"clickPreviewAnswer\">".$_GET["agentcode"].": Stop answering. Preview.</button><br /></div>"; }
-else {
-echo "Not satisfied yet ..."; }; ?><br /><br />
-<i>When at least 3 of 5 agents have marked "satisfied",<br />the answer can be saved.<br />
-You will hear a sound when the answer is saved</i>
+<?php if ($currentAgentStatus !== 1): ?>
+  <div id="satisfiedAnswerButton"><button id="clickSatisfiedAnswer_<?php echo htmlspecialchars($agentcode,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>"><?php echo htmlspecialchars($agentcode,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>: Satisfied?</button><br /></div><br />
+<?php else: ?>
+  <div id="cancelSatisfiedAnswerButton"><button id="clickCancelSatisfiedAnswer_<?php echo htmlspecialchars($agentcode,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>">Mark "Not satisfied"?</button><br /></div><br />
+<?php endif; ?>
+<?php if ($satisfaction >= 3): ?>
+  You are satisfied!<br /><br /><div id="previewAnswerButton"><button id="clickPreviewAnswer"><?php echo htmlspecialchars($agentcode,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); ?>: Stop answering. Preview.</button><br /></div>
+<?php else: ?>
+  Not satisfied yet ...
+<?php endif; ?><br /><br />
+<i>When at least 3 of 5 agents have marked "satisfied",<br />the answer can be saved.<br />You will hear a sound when the answer is saved</i>
 </div>
-		<script type="text/javascript">
-		function closequestion() {
-			var loadlink = 'savedanswerpreview.php?id=<?php echo $_GET["id"]; ?>&pad=<?php echo $_GET["pad"]; ?>';
-			$("#answerdiv").load(loadlink).fadeIn(1000);
-			}			
-				<?php if ( $answered == "1" ) { 
-				echo "playbell(); $(document).ready(function() { closequestion(); });"; } else { echo ";"; }; ?>
-				
-			$('#clickSatisfiedAnswer_<?php echo $_GET["agentcode"]; ?>').click(function(){
-			$.ajax({
-      			type: "POST",
-      			url: "satisfiedAnswerToDatabaseWait.php?id=<?php echo $_GET["id"]; ?>&agentcode=<?php echo $_GET["agentcode"]; ?>",
-				});
-			return false; });
-			$('#clickCancelSatisfiedAnswer_<?php echo $_GET["agentcode"]; ?>').click(function(){
-			$.ajax({
-      			type: "POST",
-      			url: "cancelSatisfiedAnswerToDatabaseWait.php?id=<?php echo $_GET["id"]; ?>&agentcode=<?php echo $_GET["agentcode"]; ?>",
-				});
-			return false; });
-			$('#clickPreviewAnswer').click(function(){
- 			$.ajax({
-      			type: "POST",
-      			url: "savedAnswerProtect.php?id=<?php echo $_GET["id"]; ?>",
-				complete: function() {
-				playbell();
-				$('#answerdiv').load('savedanswerpreview.php?id=<?php echo $_GET["id"]; ?>&pad=<?php echo $_GET["pad"]; ?>').fadeIn(1000);
-				}
-				});
-							return false; });
-		</script>
+<script type="text/javascript">
+(function(){
+    $('#clickSatisfiedAnswer_<?php echo rawurlencode($agentcode); ?>').on('click', function(){
+        $.ajax({ type: 'POST', url: 'satisfiedAnswerToDatabaseWait.php', data: { id: '<?php echo rawurlencode($questionid); ?>', agentcode: '<?php echo rawurlencode($agentcode); ?>' } });
+        return false;
+    });
+    $('#clickCancelSatisfiedAnswer_<?php echo rawurlencode($agentcode); ?>').on('click', function(){
+        $.ajax({ type: 'POST', url: 'cancelSatisfiedAnswerToDatabaseWait.php', data: { id: '<?php echo rawurlencode($questionid); ?>', agentcode: '<?php echo rawurlencode($agentcode); ?>' } });
+        return false;
+    });
+    $('#clickPreviewAnswer').on('click', function(){
+        $.ajax({
+            type: 'POST',
+            url: 'savedAnswerProtect.php',
+            data: { id: '<?php echo rawurlencode($questionid); ?>' },
+            complete: function(){
+                try { playbell(); } catch (e) {}
+                $('#answerdiv').load('savedanswerpreview.php?id=<?php echo rawurlencode($questionid); ?>&pad=<?php echo rawurlencode($_REQUEST['pad'] ?? ''); ?>').fadeIn(1000);
+            }
+        });
+        return false;
+    });
+    <?php if ($answered === 1): ?>
+        try { playbell(); } catch (e) {}
+        $(document).ready(function(){ $('#answerdiv').load('savedanswerpreview.php?id=<?php echo rawurlencode($questionid); ?>&pad=<?php echo rawurlencode($_REQUEST['pad'] ?? ''); ?>').fadeIn(1000); });
+    <?php endif; ?>
+})();
+</script>

@@ -1,6 +1,6 @@
 <?php define('__ROOT__', dirname(dirname(__FILE__))); 
 require_once(__ROOT__.'/../php/configuration.php'); //a file with configurations
-$dbhandle = new mysqli('localhost', 'ap-db-client', $GLOBALS["dbpw"], 'amored-police');
+$dbhandle = new mysqli($GLOBALS['dbHost'], $GLOBALS['dbUser'], $GLOBALS["dbpw"], $GLOBALS['db']);
 $getCategories = $dbhandle->query("SELECT * FROM question_categories WHERE(status='1')");
 $getContinents = $dbhandle->query("SELECT * FROM agents_continents");
 ?>
