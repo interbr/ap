@@ -11,6 +11,9 @@ in `html/dev/signup/index.php`, and receives the same rewrites
 copied file.
 
 Currently overlaid (source: branch `wip/week-stripe`):
-- signup/index.php              -- 7-day availability stripe timetable
+- js/weekstripe.js              -- the 7-day stripe script (shared, single source)
+- signup/index.php              -- stripe timetable, no history UI
 - css/styles.css                -- stripe styles
-- signup/agentSignupToDatabase.php -- weekly JSON + history/memory build
+- signup/agentSignupToDatabase.php -- weekly JSON + saved-dataset seed
+- agentstatus/settings.php     -- stripe + Previous settings from saved entries
+- agentstatus/agentChangeToDatabase.php -- weekly save + dataset build + seed
