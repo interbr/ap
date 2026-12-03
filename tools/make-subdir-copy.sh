@@ -57,6 +57,14 @@ rsync -a --delete --exclude "/$SUBDIR" "$SRC/" "$DST/"
 rm -rf "$DST/php"
 if [ -L "$SRC/php" ]; then rm -f "$SRC/php"; echo ">> removed obsolete symlink html/php"; fi
 
+# feature preview: tools/dev-overlay/ is copied on top of the plain mirror
+OVL="$REPO/tools/dev-overlay"
+if [ -d "$OVL" ]; then
+    echo ">> applying dev overlay (tools/dev-overlay)"
+    rsync -a "$OVL/" "$DST/"
+    rm -f "$DST/README.md"
+fi
+
 echo ">> collapse __ROOT__ to the file's own directory (all copied PHP files)"
 # Every copied file is one level deeper than its original, so the original
 # dirname(dirname(__FILE__)) chains (also triple-nested) resolve differently.

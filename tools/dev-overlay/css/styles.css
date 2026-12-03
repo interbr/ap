@@ -1,0 +1,321 @@
+/* --------------------------------------------------
+   ORIGINAL CSS (kept as-is)
+-------------------------------------------------- */
+
+html,
+button,
+input,
+select,
+textarea {
+    font-family: Verdana, Geneva, sans-serif;
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+}
+
+textarea { width: 500px; }
+
+body {
+    margin:20px 0px;
+    padding:0px;
+    text-align:center;
+    background:#aaa url('/css/background.jpg') no-repeat center top;
+    font-size: 14px;
+}
+
+.page {
+    margin: 0 auto;
+    padding: 20px 10px 20px 10px;
+    width: 600px;
+    background: #ddd;
+    border: 1px solid #fff;
+}
+
+.textdiv {
+    background: #fff;
+    margin: 10px 20px 10px 20px;
+    padding: 10px;
+    border: 1px solid #ccc;
+    max-width: 540px;
+}
+
+.aptitle { color: #fff; font-size: 18px; font-family: courier; }
+.aptitle a { color: #fff; text-decoration: underline; }
+.aptitle a:hover { text-decoration: underline overline; }
+.aptitle a:focus { outline: none; }
+
+#categorizeQuestion ul {
+    width:400px;
+    margin:0px auto;
+    text-align: left;
+    list-style: none;
+}
+
+#signupFormDiv ul,
+#changeFormDiv ul {
+    width:400px;
+    margin:0px auto;
+    text-align: left;
+    list-style: none;
+}
+
+#previewQuestionInfo { display: none; }
+#buttonCategorizeQuestion_2 { display: none; }
+
+#answerSystemDiv {
+    margin: 0 auto;
+    width: 540px;
+    height: 400px;
+}
+
+#answerPad {
+    width: 540px;
+    height: 300px;
+}
+
+label.error {
+    float: right;
+    color: red;
+}
+
+
+/* --------------------------------------------------
+   NEW RESPONSIVE CSS (overrides the fixed widths)
+-------------------------------------------------- */
+
+/* PAGE WRAPPER — now fully responsive */
+.page {
+    margin: 0 auto;
+    padding: 20px 10px;
+    background: #ddd;
+    border: 1px solid #fff;
+    width: 100%;
+    max-width: 600px;
+    box-sizing: border-box;
+}
+
+/* TEXT BLOCKS — responsive inside the flexible page */
+.textdiv {
+    background: #fff;
+    margin: 10px auto;
+    padding: 10px;
+    border: 1px solid #ccc;
+    width: 100%;
+    max-width: 540px;
+    box-sizing: border-box;
+}
+
+/* Make textarea responsive */
+textarea {
+    width: 100%;
+    max-width: 500px;
+    box-sizing: border-box;
+}
+
+/* Forms */
+#categorizeQuestion ul,
+#signupFormDiv ul,
+#changeFormDiv ul {
+    width: 100%;
+    max-width: 400px;
+    margin: 0 auto;
+    padding: 0 10px;
+    text-align: left;
+    list-style: none;
+    box-sizing: border-box;
+}
+
+/* Answer system */
+#answerSystemDiv,
+#answerPad {
+    width: 100%;
+    max-width: 540px;
+    margin: 0 auto;
+    box-sizing: border-box;
+    padding: 0 10px;
+}
+
+#answerSystemDiv { height: 400px; }
+#answerPad { height: 300px; }
+
+/* RESPONSIVE FIX FOR SMALL SCREENS */
+@media (max-width: 800px) {
+    body {
+        margin: 10px 0;
+    }
+
+    .page {
+        border: none;
+        width: 100%;
+        max-width: 100%;
+        padding: 15px 5px;
+    }
+
+    .textdiv {
+        margin: 10px 5px;
+        max-width: calc(100% - 10px);
+    }
+
+    #categorizeQuestion ul,
+    #signupFormDiv ul,
+    #changeFormDiv ul,
+    #answerSystemDiv,
+    #answerPad {
+        max-width: 100%;
+        padding: 0 5px;
+    }
+}
+
+/* ===== 7-day ahead availability stripe (signup) ===== */
+.ws-wrap { max-width: 560px; margin: 0 auto; }
+.ws-intro { font-size: 12px; color: #555; margin-bottom: 6px; }
+.ws-stripe {
+    display: flex; gap: 4px; align-items: stretch;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.ws-gutter { display: flex; flex-direction: column; gap: 3px; width: 42px; }
+.ws-gutter .ws-cell { cursor: default; }
+.ws-day {
+    flex: 1; display: flex; flex-direction: column; gap: 3px;
+    border-radius: 6px;
+}
+/* legend alignment: day header and gutter spacer share exact height */
+.ws-dayhead, .ws-gutterhead {
+    height: 18px; line-height: 18px; font-size: 11px; color: #333;
+}
+.ws-dayhead { text-align: center; cursor: pointer; }
+/* highlight of hovered/touched day column and shift row */
+.ws-col-hl { box-shadow: inset 0 0 0 2px rgba(0,0,0,.22); background: rgba(0,0,0,.045); }
+.ws-row-hl { outline: 1px solid rgba(0,0,0,.45); outline-offset: -1px; }
+/* super-obvious "now" cell (current weekday+shift in the chosen timezone) */
+.ws-now {
+    position: relative; z-index: 3;
+    outline: 3px solid #111; outline-offset: -2px;
+    box-shadow: 0 0 0 2px #ffd600, 0 0 12px 3px rgba(255,214,0,.85);
+    animation: ws-now-pulse 1.6s ease-in-out infinite;
+}
+@keyframes ws-now-pulse {
+    0%, 100% { box-shadow: 0 0 0 2px #ffd600, 0 0 6px 1px rgba(255,214,0,.6); }
+    50%      { box-shadow: 0 0 0 3px #ffd600, 0 0 14px 4px rgba(255,214,0,.95); }
+}
+.ws-cell {
+    height: 16px; border-radius: 4px; font-size: 8px; line-height: 16px; text-align: center;
+    color: transparent; border: 1px solid rgba(0,0,0,.12); cursor: pointer;
+    transition: background-color .12s ease, color .12s ease;
+}
+.ws-cell.on { color: #fff; text-shadow: 0 0 2px rgba(0,0,0,.35); border-color: transparent; }
+.ws-day:hover .ws-cell, .ws-ovl .ws-cell { font-size: 10px; }
+/* shift palette: on = saturated, off = pale tint; night shifts purple */
+.ws-s0.on { background: #7b1fa2; } .ws-s0 { background: #f3e5f5; }   /* 0-6 night  */
+.ws-s1.on { background: #ef6c00; } .ws-s1 { background: #fff3e0; }   /* 6-10 sunrise */
+.ws-s2.on { background: #f9a825; } .ws-s2 { background: #fffde7; }   /* 10-12 morning */
+.ws-s3.on { background: #2e7d32; } .ws-s3 { background: #e8f5e9; }   /* 12-15 midday */
+.ws-s4.on { background: #00838f; } .ws-s4 { background: #e0f7fa; }   /* 15-18 afternoon */
+.ws-s5.on { background: #1565c0; } .ws-s5 { background: #e3f2fd; }   /* 18-20 evening */
+.ws-s6.on { background: #283593; } .ws-s6 { background: #e8eaf6; }   /* 20-22 dusk */
+.ws-s7.on { background: #4a148c; } .ws-s7 { background: #ede7f6; }   /* 22-24 night */
+/* traditional checkbox goes matte when the stripe only partially matches */
+.boxchecked.ws-matte { opacity: .45; }
+/* popin overlay: one enlarged day */
+.ws-ovl-host { position: relative; }
+.ws-ovl-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 40;
+}
+.ws-ovl {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    background: #fff; border-radius: 12px; box-shadow: 0 10px 44px rgba(0,0,0,.4);
+    padding: 12px 14px; z-index: 41; animation: ws-pop .18s ease-out;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+}
+@keyframes ws-pop { from { transform: translate(-50%,-50%) scale(.35); opacity: .2; } }
+.ws-ovl .ws-day { min-width: 220px; }
+.ws-ovl .ws-cell { height: 30px; line-height: 30px; font-size: 12px; border-radius: 6px; }
+.ws-ovl .ws-dayhead { font-size: 14px; font-weight: bold; padding-bottom: 6px; }
+.ws-ovl-close {
+    position: absolute; top: 6px; right: 10px; cursor: pointer;
+    font-size: 16px; color: #666; background: none; border: none;
+}
+
+/* water/glass drop FX through row and column while painting */
+.ws-stripe { position: relative; }
+.ws-fx { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.ws-drop {
+    position: absolute; border-radius: 8px; pointer-events: none; opacity: 0;
+    background: linear-gradient(100deg,
+        rgba(255,255,255,0) 0%, rgba(170,215,255,.38) 25%,
+        rgba(255,255,255,.6) 50%, rgba(170,215,255,.38) 75%,
+        rgba(255,255,255,0) 100%);
+    background-size: 220% 100%;
+    box-shadow: inset 0 0 10px rgba(130,190,255,.55), 0 0 8px rgba(150,205,255,.3);
+    animation: ws-water 1.4s linear infinite;
+    transition: left .14s ease, top .14s ease, width .14s ease, height .14s ease;
+}
+.ws-drop.live { opacity: 1; }
+.ws-drop.fade { opacity: 0; transition: opacity .4s ease; }
+@keyframes ws-water {
+    from { background-position: 0% 0; }
+    to   { background-position: 220% 0; }
+}
+
+/* glass-shine: a specular gleam sweeps across the cell (no puff) */
+.ws-shine {
+    position: absolute; border-radius: 4px; pointer-events: none; z-index: 5;
+    opacity: 0;
+    background: linear-gradient(115deg,
+        rgba(255,255,255,0) 32%, rgba(255,255,255,.85) 46%,
+        rgba(210,235,255,.35) 52%, rgba(255,255,255,0) 62%);
+    background-size: 260% 100%;
+    box-shadow: inset 0 0 6px rgba(180,220,255,.35);
+}
+.ws-shine.go { animation: ws-shine-sweep .55s ease-out forwards; }
+.ws-shine.splash.go { animation: ws-shine-sweep-strong .75s ease-out forwards; }
+@keyframes ws-shine-sweep {
+    from { background-position: 160% 0; opacity: 1; }
+    to   { background-position: -60% 0; opacity: 0; }
+}
+@keyframes ws-shine-sweep-strong {
+    from { background-position: 200% 0; opacity: 1; }
+    to   { background-position: -100% 0; opacity: 0; }
+}
+}
+@keyframes ws-drop-pop {
+    0%   { transform: scale(.25); opacity: .95; }
+    55%  { transform: scale(1.14); opacity: .8; }
+    100% { transform: scale(1);    opacity: 0; }
+}
+
+/* anchor cell of the week stripe: ring + gentle pulse where the glass fired */
+.ws-cell.ws-armed {
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .95), 0 0 12px rgba(147, 112, 219, .8);
+    animation: ws-armed-pulse 1.6s ease-in-out infinite;
+}
+@keyframes ws-armed-pulse {
+    0%, 100% { filter: brightness(1.1); }
+    50%      { filter: brightness(1.35); }
+}
+
+/* one-week mini stripe below the timetable: whole week left to right */
+#weekMini { margin-top: 10px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ws-mini-labels { display: flex; margin-bottom: 2px; }
+.ws-mini-label { flex: 8 1 0; font-size: 10px; color: #666; }
+.ws-mini-row { display: flex; gap: 1px; }
+.ws-mini-cell { flex: 1 1 0; height: 14px; border-radius: 2px; opacity: .3; cursor: pointer; }
+.ws-mini-cell.on { opacity: 1; }
+.ws-mini-cell.ws-mini-daysep { margin-left: 4px; }
+.ws-mini-cell.ws-now {
+    box-shadow: inset 0 0 0 2px rgba(147, 112, 219, .9);
+    animation: ws-now-pulse 1.6s ease-in-out infinite;
+}
+
+/* history (last 5 settings) + 3 memory slots below the timetable */
+#weekHistory { margin-top: 10px; }
+.ws-hist-title { font-size: 12px; color: #666; margin: 6px 0 3px; }
+.ws-hist-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ws-hist-empty { font-size: 11px; color: #aaa; }
+.ws-hist-entry { display: flex; align-items: center; gap: 5px; padding: 4px 6px; border: 1px solid #ddd; border-radius: 6px; background: #fafafa; cursor: pointer; }
+.ws-hist-entry:hover { border-color: #9370db; }
+.ws-hist-thumb { display: flex; gap: 1px; }
+.ws-hist-daycol { display: flex; flex-direction: column; gap: 1px; }
+.ws-hist-dot { width: 5px; height: 3px; border-radius: 1px; background: rgba(147, 112, 219, .18); }
+.ws-hist-dot.on { background: #9370db; }
+.ws-hist-btn { font-size: 10px; padding: 1px 5px; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; }
+.ws-hist-btn:hover { border-color: #9370db; color: #5b2d8e; }
