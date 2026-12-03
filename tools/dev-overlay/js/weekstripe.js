@@ -158,7 +158,6 @@ document.addEventListener('DOMContentLoaded', function () {
             days[d] = SLOTS.filter(function (s) { return state[d][s]; });
         });
         jsonIn.value = JSON.stringify({ weekly: 1, days: days });
-        if (histEnabled) scheduleHistory();
     }
 
     // ---- water-drop FX ---------------------------------------------------
@@ -589,13 +588,14 @@ document.addEventListener('DOMContentLoaded', function () {
     // Enabled only when the page carries a server dataset (#weekHistorySeed),
     // so the signup page skips it and the agentstatus pages use it.
     var histEnabled = !!document.getElementById('weekHistorySeed');
-    var histTimer = null;
-    var history5 = [], memory3 = [], deletedJSONs = [];
+    var history5 = [], memory3 = [];
     function syncHistoryInput() {
         var inp = document.getElementById('agenttimeHistory');
-        if (inp) {
-            inp.value = JSON.stringify({ history: history5, memory: memory3, deleted: deletedJSONs });
-        }
+        if (!inp) return;
+        var del = [];
+        history5.forEach(function (en) { if (en.del) del.push(en.json); });
+        memory3.forEach(function (en) { if (en.del) del.push(en.json); });
+        inp.value = JSON.stringify({ history: history5, memory: memory3, deleted: del });
     }
     var histHost = null, wrapEl = null;
     if (histEnabled) {
@@ -611,28 +611,9 @@ document.addEventListener('DOMContentLoaded', function () {
         wrapEl.parentNode.insertBefore(histHost, wrapEl.nextSibling);
     }
 
-    function scheduleHistory() {
-        clearTimeout(histTimer);
-        histTimer = setTimeout(captureHistory, 1200);   // settle before snapshotting
-    }
-    function captureHistory() {
-        var days = {};
-        DAYS.forEach(function (d) { days[d] = SLOTS.filter(function (sl) { return state[d][sl]; }); });
-        var json = JSON.stringify({ weekly: 1, days: days });
-        for (var i = 0; i < history5.length; i++) {
-            if (history5[i].json === json) {            // no duplicates: move to front
-                history5.unshift(history5.splice(i, 1)[0]);
-                renderHistory();
-                return;
-            }
-        }
-        history5.unshift({ json: json });
-        if (history5.length > 5) history5.pop();
-        renderHistory();
-    }
     function histEntryEl(en, isMem) {
         var el = document.createElement('div');
-        el.className = 'ws-hist-entry';
+        el.className = 'ws-hist-entry' + (en.del ? ' ws-hist-del' : '');
         el.title = 'click to apply this setting to the timetable';
         var thumb = document.createElement('div');
         thumb.className = 'ws-hist-thumb';
@@ -659,38 +640,42 @@ document.addEventListener('DOMContentLoaded', function () {
             restoreEntry(en);
         });
         el.appendChild(apply);
+        var memMarked = false;
+        for (var m = 0; m < memory3.length; m++) {
+            if (memory3[m].json === en.json) { memMarked = true; break; }
+        }
         var mem = document.createElement('button');
         mem.type = 'button';
-        mem.className = 'ws-hist-btn ws-hist-mem';
+        mem.className = 'ws-hist-btn ws-hist-mem' + (memMarked ? ' ws-hist-memon' : '');
         mem.textContent = isMem ? '\u2715' : 'mem';
-        mem.title = isMem ? 'remove from memory' : 'memorize this setting';
+        mem.title = isMem ? 'unmark memory' : (memMarked ? 'unmark memory' : 'mark as memory (up to 3)');
         mem.addEventListener('click', function (ev) {
             ev.stopPropagation();
+            var at = -1;
+            for (var k = 0; k < memory3.length; k++) {
+                if (memory3[k].json === en.json) { at = k; break; }
+            }
             if (isMem) {
-                memory3.splice(memory3.indexOf(en), 1);
-            } else {
-                if (memory3.length >= 3) memory3.shift();   // oldest memory yields
-                memory3.push(en);
+                if (at !== -1) memory3.splice(at, 1);       // unmark memory
+            } else if (at !== -1) {
+                memory3.splice(at, 1);                      // unmark memory
+            } else if (memory3.length < 3) {
+                memory3.push({ json: en.json });            // mark as memory
             }
             renderHistory();
         });
         el.appendChild(mem);
-        if (!isMem) {
-            var del = document.createElement('button');
-            del.type = 'button';
-            del.className = 'ws-hist-btn';
-            del.textContent = '\u2715';
-            del.title = 'delete this entry from the saved history';
-            del.addEventListener('click', function (ev) {
-                ev.stopPropagation();
-                var i = history5.indexOf(en);
-                if (i !== -1) history5.splice(i, 1);
-                deletedJSONs.push(en.json);
-                if (deletedJSONs.length > 20) deletedJSONs.shift();
-                renderHistory();
-            });
-            el.appendChild(del);
-        }
+        var del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'ws-hist-btn';
+        del.textContent = '\u2715';
+        del.title = 'mark/unmark this entry for deletion';
+        del.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            en.del = !en.del;
+            renderHistory();
+        });
+        el.appendChild(del);
         el.addEventListener('click', function () { restoreEntry(en); });
         return el;
     }
@@ -758,7 +743,6 @@ document.addEventListener('DOMContentLoaded', function () {
             memory3 = (Array.isArray(seed.memory) ? seed.memory : [])
                 .filter(function (en) { return en && typeof en.json === 'string'; })
                 .slice(-3).map(function (en) { return { json: en.json }; });
-            deletedJSONs = [];               // processed server-side
             renderHistory();
             return true;
         } catch (e) { return false; }
