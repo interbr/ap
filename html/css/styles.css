@@ -165,7 +165,3 @@ textarea {
     }
 }
 
-/* history marks: struck entries are marked for deletion, mem = memory mark */
-.ws-hist-entry.ws-hist-del { opacity: .45; }
-.ws-hist-entry.ws-hist-del .ws-hist-thumb { text-decoration: line-through; }
-.ws-hist-btn.ws-hist-memon { border-color: #9370db; color: #5b2d8e; font-weight: bold; }

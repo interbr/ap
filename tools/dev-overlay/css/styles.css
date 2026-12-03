@@ -319,3 +319,15 @@ textarea {
 .ws-hist-dot.on { background: #9370db; }
 .ws-hist-btn { font-size: 10px; padding: 1px 5px; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; }
 .ws-hist-btn:hover { border-color: #9370db; color: #5b2d8e; }
+
+/* preference marks: pressed style while marked, applied on save */
+.ws-hist-btn.ws-hist-memon {
+    background: #9370db; border-color: #7b5cb8; color: #fff; font-weight: bold;
+}
+.ws-hist-entry.ws-hist-del {
+    opacity: .55; background: #f6e9e9; border-color: #d9a0a0;
+}
+.ws-hist-entry.ws-hist-del .ws-hist-thumb { text-decoration: line-through; }
+.ws-hist-entry.ws-hist-del .ws-hist-btn:last-child {
+    background: #c0392b; border-color: #a53125; color: #fff;
+}
