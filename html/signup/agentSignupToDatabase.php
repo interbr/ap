@@ -35,6 +35,30 @@ $unwantedCategories = safeText($_POST['agentUnwantedCategories'] ?? '', 255);
 $agentemailRaw = $_POST['agentaddress'] ?? '';
 $agenttzone = safeText($_POST['agenttimezone'] ?? '', 255);
 
+// Weekly 7-day availability scheme (7-day ahead stripe): a repeating week
+// stored as JSON in agenttime. Falls back to the traditional slot list when
+// absent or invalid. Dispatch queries (LIKE '%slot%') keep matching either
+// format, because the slot tokens appear as substrings inside the JSON.
+$weeklyRaw = trim((string)($_POST['agenttimeWeekly'] ?? ''));
+$agenttime = null;
+if ($weeklyRaw !== '') {
+    $decoded = json_decode($weeklyRaw, true);
+    if (is_array($decoded) && ($decoded['weekly'] ?? null) === 1
+        && isset($decoded['days']) && is_array($decoded['days'])) {
+        $clean = [];
+        $valid = true;
+        foreach (['mon','tue','wed','thu','fri','sat','sun'] as $dayKey) {
+            $daySlots = $decoded['days'][$dayKey] ?? null;
+            if (!is_array($daySlots)) { $valid = false; break; }
+            $clean[$dayKey] = array_values(array_intersect($daySlots, $allowedSlots));
+        }
+        if ($valid) {
+            $agenttime = json_encode(['weekly' => 1, 'days' => $clean], JSON_UNESCAPED_UNICODE);
+        }
+    }
+}
+if ($agenttime === null) {
+    // traditional everyday-same settings
 if (isset($_POST['agenttime']) && is_array($_POST['agenttime'])) {
     $times = array_values($_POST['agenttime']);
     $filtered = [];
@@ -48,6 +72,118 @@ if (isset($_POST['agenttime']) && is_array($_POST['agenttime'])) {
 } else {
     $agenttime = 'never';
 }
+} // end traditional fallback
+
+// ---------- weekly history / memory dataset (client-fed, server-built) ------
+// The client returns its history/memory set together with the timetable.
+// From that returned set only entries marked "memorize" or "deleted" are
+// processed: memorize marks feed the sticky memory (max 3), deleted marks
+// strike entries from the stored history and memory. The just-saved
+// timetable becomes the most recent history entry when it differs from the
+// previous first entry. On the very first save the memory is fed with its
+// first entry (the saved timetable). Stored in agents.agenttimehist.
+function buildAgenttimeHist(?string $prevRaw, string $currentWeekly, ?string $clientRaw): string {
+    $prev = ['history' => [], 'memory' => []];
+    if ($prevRaw !== null && $prevRaw !== '') {
+        $d = json_decode($prevRaw, true);
+        if (is_array($d)) {
+            $prev['history'] = is_array($d['history'] ?? null) ? $d['history'] : [];
+            $prev['memory']  = is_array($d['memory'] ?? null) ? $d['memory'] : [];
+        }
+    }
+    $norm = function ($arr): array {
+        $out = [];
+        foreach ((array)$arr as $en) {
+            if (is_string($en)) {
+                $out[] = ['json' => $en, 'del' => false];
+                continue;
+            }
+            if (is_array($en) && isset($en['json']) && is_string($en['json'])) {
+                $out[] = ['json' => $en['json'], 'del' => !empty($en['del'])];
+            }
+        }
+        return $out;
+    };
+    $client = ['memory' => [], 'history' => [], 'deleted' => []];
+    if ($clientRaw !== null && $clientRaw !== '') {
+        $d = json_decode($clientRaw, true);
+        if (is_array($d)) {
+            $client['memory']  = $norm($d['memory'] ?? []);
+            $client['history'] = $norm($d['history'] ?? []);
+            $client['deleted'] = array_values(array_filter((array)($d['deleted'] ?? []), 'is_string'));
+        }
+    }
+    foreach (['memory', 'history'] as $k) {
+        foreach ($client[$k] as $en) {
+            if ($en['del'] && !in_array($en['json'], $client['deleted'], true)) {
+                $client['deleted'][] = $en['json'];
+            }
+        }
+    }
+    $deleted = $client['deleted'];
+    $has = function (array $list, string $json): bool {
+        foreach ($list as $en) {
+            if (($en['json'] ?? null) === $json) return true;
+        }
+        return false;
+    };
+
+    // history: previous chain minus deleted; current timetable on top if new
+    $history = array_values(array_filter($prev['history'], function ($en) use ($deleted) {
+        return !in_array((string)($en['json'] ?? ''), $deleted, true);
+    }));
+    $prevFirst = $prev['history'][0]['json'] ?? null;
+    if (is_string($prevFirst)) $prevFirst = $prevFirst;
+    if ($currentWeekly !== $prevFirst) {
+        $foundAt = null;
+        foreach ($history as $i => $en) {
+            if (($en['json'] ?? null) === $currentWeekly) { $foundAt = $i; break; }
+        }
+        if ($foundAt !== null) {
+            $en = $history[$foundAt];
+            unset($history[$foundAt]);
+            array_unshift($history, $en);
+            $history = array_values($history);
+        } else {
+            array_unshift($history, ['json' => $currentWeekly]);
+        }
+    }
+    if (count($history) > 5) {
+        $history = array_slice($history, 0, 5);
+    }
+
+    // memory: previous minus deleted, plus returned memorize marks, cap 3
+    $memory = array_values(array_filter($prev['memory'], function ($en) use ($deleted) {
+        return !in_array((string)($en['json'] ?? ''), $deleted, true);
+    }));
+    foreach ($client['memory'] as $en) {
+        if ($en['del']) continue;
+        if (!$has($memory, $en['json'])) {
+            $memory[] = ['json' => $en['json']];
+        }
+    }
+    if (count($memory) > 3) {
+        $memory = array_slice($memory, -3);
+    }
+    // first save: the memory is fed with its first entry
+    if (!count($memory) && !count($prev['history']) && !count($prev['memory'])) {
+        $memory = [['json' => $currentWeekly]];
+    }
+    return json_encode(['history' => $history, 'memory' => $memory], JSON_UNESCAPED_UNICODE);
+}
+
+// normalise the just-saved scheme to weekly JSON for the history entry
+$histCurrent = $agenttime;
+if ($histCurrent !== '' && $histCurrent[0] !== '{') {
+    $slotsH = $histCurrent === 'never' ? [] : array_values(array_intersect(explode(',', $histCurrent), $allowedSlots));
+    $daysH = [];
+    foreach (['mon','tue','wed','thu','fri','sat','sun'] as $dayKeyH) {
+        $daysH[$dayKeyH] = $slotsH;
+    }
+    $histCurrent = json_encode(['weekly' => 1, 'days' => $daysH], JSON_UNESCAPED_UNICODE);
+}
+$clientHistRaw = trim((string)($_POST['agenttimeHistory'] ?? ''));
+$agenttimehist = buildAgenttimeHist(null, $histCurrent, $clientHistRaw !== '' ? $clientHistRaw : null);
 
 // Basic validation
 $errors = [];
@@ -126,8 +262,8 @@ try {
 
 $active = 0;
 
-$insertSql = 'INSERT INTO agents (whyAgent, continent, wanted, unwanted, email, agenttzone, agenttime, active, pcode) 
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
+$insertSql = 'INSERT INTO agents (whyAgent, continent, wanted, unwanted, email, agenttzone, agenttime, agenttimehist, active, pcode) 
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
 
 try {
     $stmt = $db->prepare($insertSql);
@@ -135,7 +271,7 @@ try {
         throw new RuntimeException('Failed to prepare insert statement');
     }
 
-    $types = 'sssssssis';
+    $types = 'ssssssssis';
     $stmt->bind_param(
         $types,
         $whyAgent,
@@ -145,6 +281,7 @@ try {
         $agentemail,
         $agenttzone,
         $agenttime,
+        $agenttimehist,
         $active,
         $pcode
     );
@@ -156,6 +293,12 @@ try {
     }
 
     $stmt->close();
+
+    // hand the freshly built, saved dataset back to the browser so the
+    // "Previous settings" list feeds from the saved entries (latest first)
+    echo '<script type="application/json" id="weekHistorySeed">'
+       . str_replace('</', '<\/', $agenttimehist)
+       . '</script>' . PHP_EOL;
 } catch (Throwable $e) {
     $isDuplicate = false;
 
@@ -181,6 +324,7 @@ try {
 // Send activation email (best-effort)
 try {
     $mail = new PHPMailer(true);
+    $mail->CharSet = 'UTF-8'; // send all mail as proper UTF-8
 
     $fromEmail = $GLOBALS['siteemail'] ?? ('no-reply@' . ($_SERVER['SERVER_NAME'] ?? 'localhost'));
     $fromName  = $GLOBALS['aphost'] ?? 'Question-Answer System';

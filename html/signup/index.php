@@ -149,6 +149,14 @@ $db->close();
                     </center>
                 </div>
 
+                <div class="textdiv" id="weekStripeWrap">
+                    <div class="ws-wrap">
+                        <div id="weekStripe" class="ws-stripe" aria-label="7-day availability stripe, Monday on the left"></div>
+                        <div id="wsOverlayHost" class="ws-ovl-host"></div>
+                        <input type="hidden" name="agenttimeWeekly" id="agenttimeWeekly" value="" />
+                    </div>
+                </div>
+
                 <div class="textdiv">Category you are good in:</div>
                 <div class="textdiv">
                     <ul>
@@ -194,6 +202,7 @@ $db->close();
         <div id="signupResult" aria-live="polite"></div>
     </div>
 
+<script src="/js/weekstripe.js" defer></script>
 <script type="text/javascript">
 document.addEventListener('DOMContentLoaded', function () {
     $('#signup').on('submit', function (e) {

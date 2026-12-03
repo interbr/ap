@@ -69,7 +69,7 @@ $pcode  = $pcodeRaw;
 
 // fetch agent
 try {
-    $selectSql = 'SELECT continent, wanted, unwanted, agenttzone, agenttime FROM agents WHERE email = ? AND pcode = ? LIMIT 1';
+    $selectSql = 'SELECT continent, wanted, unwanted, agenttzone, agenttime, agenttimehist FROM agents WHERE email = ? AND pcode = ? LIMIT 1';
     $stmt = $db->prepare($selectSql);
     $stmt->bind_param('ss', $email, $pcode);
     $stmt->execute();
@@ -88,6 +88,7 @@ try {
     $getUnwanted = (string)($row['unwanted'] ?? '');
     $getAgenttzone = (string)($row['agenttzone'] ?? '');
     $getAgenttime = (string)($row['agenttime'] ?? '');
+    $getAgenttimehist = (string)($row['agenttimehist'] ?? '');
 } catch (Throwable $e) {
     error_log('settings fetch error: ' . $e->getMessage());
     echo '<div class="textdiv">An error occurred. Please try again later.</div>';
@@ -123,6 +124,7 @@ $db->close();
     <script src="/js/jquery.validate.min.js" defer></script>
     <script src="/js/jquery.blockUI.js" defer></script>
     <script src="/js/custom.js" defer></script>
+    <script src="/js/weekstripe.js" defer></script>
 </head>
 <body>
 <span class="aptitle"><a href="/"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
@@ -194,6 +196,19 @@ $db->close();
                 </center>
             </div>
 
+            <div class="textdiv" id="weekStripeWrap">
+                <div class="ws-wrap">
+                    <div id="weekStripe" class="ws-stripe" aria-label="7-day availability stripe, Monday on the left"></div>
+                    <div id="wsOverlayHost" class="ws-ovl-host"></div>
+                    <input type="hidden" name="agenttimeWeekly" id="agenttimeWeekly" value="<?php echo h((ltrim($getAgenttime) !== '' && $getAgenttime[0] === '{') ? $getAgenttime : ''); ?>" />
+                    <input type="hidden" name="agenttimeHistory" id="agenttimeHistory" value="" />
+                </div>
+            </div>
+            <script type="application/json" id="weekHistorySeed"><?php
+                $histSeed = ($getAgenttimehist !== '') ? $getAgenttimehist : '{"history":[],"memory":[]}';
+                echo str_replace('</', '<\/', $histSeed);
+            ?></script>
+
             <div class="textdiv">Category you are good in:</div>
             <div class="textdiv">
                 <ul>
@@ -253,6 +268,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 $.unblockUI();
                 $('#changeFormDiv').slideUp(1000);
                 $('#changeResult').html(data);
+                // "Previous settings" feeds from the saved entries the
+                // server built and stored with this very save
+                var mSeed = data.match(/<script[^>]*id="weekHistorySeed"[^>]*>([\s\S]*?)<\/script>/);
+                if (mSeed && window.weekFeedSaved) window.weekFeedSaved(mSeed[1]);
             },
             error: function () {
                 $.unblockUI();
