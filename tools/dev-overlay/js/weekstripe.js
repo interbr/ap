@@ -640,36 +640,32 @@ document.addEventListener('DOMContentLoaded', function () {
             restoreEntry(en);
         });
         el.appendChild(apply);
-        var memMarked = false;
-        for (var m = 0; m < memory3.length; m++) {
-            if (memory3[m].json === en.json) { memMarked = true; break; }
+        if (!isMem) {
+            // mem is a preference mark only: the memory row is rebuilt from
+            // the server response after saving, never from local marks
+            var mem = document.createElement('button');
+            mem.type = 'button';
+            mem.className = 'ws-hist-btn ws-hist-mem' + (en.mem ? ' ws-hist-memon' : '');
+            mem.textContent = 'mem';
+            mem.title = en.mem ? 'unmark memory preference' : 'mark as memory preference (up to 3, applied on save)';
+            mem.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                if (en.mem) {
+                    en.mem = false;
+                } else {
+                    var marked = 0;
+                    history5.forEach(function (e2) { if (e2.mem) marked++; });
+                    if (marked < 3) en.mem = true;
+                }
+                renderHistory();
+            });
+            el.appendChild(mem);
         }
-        var mem = document.createElement('button');
-        mem.type = 'button';
-        mem.className = 'ws-hist-btn ws-hist-mem' + (memMarked ? ' ws-hist-memon' : '');
-        mem.textContent = isMem ? '\u2715' : 'mem';
-        mem.title = isMem ? 'unmark memory' : (memMarked ? 'unmark memory' : 'mark as memory (up to 3)');
-        mem.addEventListener('click', function (ev) {
-            ev.stopPropagation();
-            var at = -1;
-            for (var k = 0; k < memory3.length; k++) {
-                if (memory3[k].json === en.json) { at = k; break; }
-            }
-            if (isMem) {
-                if (at !== -1) memory3.splice(at, 1);       // unmark memory
-            } else if (at !== -1) {
-                memory3.splice(at, 1);                      // unmark memory
-            } else if (memory3.length < 3) {
-                memory3.push({ json: en.json });            // mark as memory
-            }
-            renderHistory();
-        });
-        el.appendChild(mem);
         var del = document.createElement('button');
         del.type = 'button';
         del.className = 'ws-hist-btn';
         del.textContent = '\u2715';
-        del.title = 'mark/unmark this entry for deletion';
+        del.title = 'mark/unmark this entry for deletion (applied on save)';
         del.addEventListener('click', function (ev) {
             ev.stopPropagation();
             en.del = !en.del;
@@ -709,7 +705,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!memory3.length) {
             var ph2 = document.createElement('div');
             ph2.className = 'ws-hist-empty';
-            ph2.textContent = 'empty — mark a previous setting to keep it here';
+            ph2.textContent = 'empty — mark a previous setting with mem, saved on save';
             mr.appendChild(ph2);
         }
         memory3.forEach(function (en) { mr.appendChild(histEntryEl(en, true)); });

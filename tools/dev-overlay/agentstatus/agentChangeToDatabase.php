@@ -98,7 +98,8 @@ function buildAgenttimeHist(?string $prevRaw, string $currentWeekly, ?string $cl
                 continue;
             }
             if (is_array($en) && isset($en['json']) && is_string($en['json'])) {
-                $out[] = ['json' => $en['json'], 'del' => !empty($en['del'])];
+                $out[] = ['json' => $en['json'], 'del' => !empty($en['del']),
+                          'mem' => !empty($en['mem'])];
             }
         }
         return $out;
@@ -152,8 +153,16 @@ function buildAgenttimeHist(?string $prevRaw, string $currentWeekly, ?string $cl
     $memory = array_values(array_filter($prev['memory'], function ($en) use ($deleted) {
         return !in_array((string)($en['json'] ?? ''), $deleted, true);
     }));
+    // mem preferences from the client history: entries marked "mem" join the
+    // memory (deletion marks win over memory marks)
+    foreach ($client['history'] as $en) {
+        if (!empty($en['mem']) && !in_array($en['json'], $deleted, true)
+            && !$has($memory, $en['json'])) {
+            $memory[] = ['json' => $en['json']];
+        }
+    }
     foreach ($client['memory'] as $en) {
-        if ($en['del']) continue;
+        if (!empty($en['del']) || in_array($en['json'], $deleted, true)) continue;  // deletion mark wins
         if (!$has($memory, $en['json'])) {
             $memory[] = ['json' => $en['json']];
         }
