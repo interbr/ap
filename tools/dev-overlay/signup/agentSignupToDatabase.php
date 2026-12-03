@@ -293,6 +293,12 @@ try {
     }
 
     $stmt->close();
+
+    // hand the freshly built, saved dataset back to the browser so the
+    // "Previous settings" list feeds from the saved entries (latest first)
+    echo '<script type="application/json" id="weekHistorySeed">'
+       . str_replace('</', '<\/', $agenttimehist)
+       . '</script>' . PHP_EOL;
 } catch (Throwable $e) {
     $isDuplicate = false;
 

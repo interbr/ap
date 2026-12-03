@@ -939,6 +939,23 @@ document.addEventListener('DOMContentLoaded', function () {
         } catch (e) { /* no or invalid seed */ }
     })();
     renderHistory();
+    // feed the "Previous settings" row from the saved entries: the server
+    // returns the dataset it just built and stored (latest first)
+    window.weekFeedSaved = function (seedText) {
+        try {
+            var seed = JSON.parse(seedText);
+            if (!seed || !Array.isArray(seed.history)) return false;
+            history5 = seed.history
+                .filter(function (en) { return en && typeof en.json === 'string'; })
+                .slice(0, 5).map(function (en) { return { json: en.json }; });
+            memory3 = (Array.isArray(seed.memory) ? seed.memory : [])
+                .filter(function (en) { return en && typeof en.json === 'string'; })
+                .slice(-3).map(function (en) { return { json: en.json }; });
+            deletedJSONs = [];               // processed server-side
+            renderHistory();
+            return true;
+        } catch (e) { return false; }
+    };
 
     // ---- popin overlay: tap a day head to enlarge that day ---------------
     function openOverlay(day) {
@@ -1035,6 +1052,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 $.unblockUI();
                 $('#signupFormDiv').slideUp(1000);
                 $('#signupResult').html(data);
+                // "Previous settings" feeds from the saved entries the
+                // server built and stored with this very save
+                var mSeed = data.match(/<script[^>]*id="weekHistorySeed"[^>]*>([\s\S]*?)<\/script>/);
+                if (mSeed && window.weekFeedSaved) window.weekFeedSaved(mSeed[1]);
             },
             error: function () {
                 $.unblockUI();
