@@ -140,7 +140,6 @@ if ($affected === 0) {
 // Send confirmation email
 try {
     $mail = new PHPMailer();
-    $mail->CharSet = 'UTF-8'; // send all mail as proper UTF-8
 
     // Configure sender from config if provided
     $fromEmail = $GLOBALS['siteemail'] ?? ('no-reply@' . ($_SERVER['SERVER_NAME'] ?? 'localhost'));
