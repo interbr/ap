@@ -2,6 +2,7 @@
 declare(strict_types=1);
 define('__ROOT__', dirname(dirname(__FILE__)));
 require_once __ROOT__ . '/../php/configuration.php';
+require_once __ROOT__ . '/../php/agenttime.php';
 require_once __ROOT__ . '/../php/answering-system.php';
 require_once __ROOT__ . '/../php/class.phpmailer.php';
 header('Content-Type: text/html; charset=utf-8');
@@ -48,51 +49,22 @@ try {
         exit;
     }
 
-    // compute timezone slots for mapping
-    $zonesToCheck = [
-        'Pacific/Wake', 'Pacific/Apia', 'Pacific/Honolulu',
-        'America/Anchorage', 'America/Los_Angeles', 'America/Chihuahua',
-        'America/Chicago', 'America/Bogota', 'America/Caracas',
-        'America/Sao_Paulo', 'America/Noronha', 'Atlantic/Azores',
-        'Europe/London', 'Europe/Berlin', 'Europe/Istanbul',
-        'Europe/Moscow', 'Asia/Tbilisi', 'Asia/Karachi',
-        'Asia/Novosibirsk', 'Asia/Bangkok', 'Asia/Hong_Kong',
-        'Asia/Seoul', 'Australia/Sydney', 'Asia/Magadan'
-    ];
-
-    $slots = [];
-    foreach ($zonesToCheck as $tzname) {
-        try {
-            $dt = new DateTimeImmutable('now', new DateTimeZone($tzname));
-            $hour = (int)$dt->format('G');
-        } catch (Throwable $e) {
-            $hour = (int)gmdate('G');
-        }
-        if ($hour >= 0 && $hour < 6) $slots[$tzname] = '0-6';
-        elseif ($hour >= 6 && $hour < 10) $slots[$tzname] = '6-10';
-        elseif ($hour >= 10 && $hour < 12) $slots[$tzname] = '10-12';
-        elseif ($hour >= 12 && $hour < 15) $slots[$tzname] = '12-15';
-        elseif ($hour >= 15 && $hour < 18) $slots[$tzname] = '15-18';
-        elseif ($hour >= 18 && $hour < 20) $slots[$tzname] = '18-20';
-        elseif ($hour >= 20 && $hour < 22) $slots[$tzname] = '20-22';
-        else $slots[$tzname] = '22-24';
-    }
-
-    // build CASE SQL for agenttime
-    $case = '';
-    foreach ($slots as $tz => $slot) {
-        $case .= "WHEN agenttzone = '" . $db->real_escape_string($tz) . "' THEN '%" . $db->real_escape_string($slot) . "%' ";
-    }
-
-    // select up to 5 agents randomly who are active, not busy, not blocked and matching their agenttime
-    $sql = "SELECT email FROM agents WHERE active='1' AND busy='0' AND blocked='0' AND
-            agenttime LIKE CASE WHEN agenttzone='none' THEN '%never%' $case END
-            ORDER BY RAND() LIMIT 5";
-    $res = $db->query($sql);
-    $agents = [];
+    // Which agents are available right now? The 7-day weekly timetable
+    // (agents.agenttime) is examined day-aware against each agent's own
+    // timezone; legacy slot lists and 'never' keep their old meaning
+    // (see php/agenttime.php).
+    $res = $db->query("SELECT email, agenttzone, agenttime FROM agents
+                       WHERE active='1' AND busy='0' AND blocked='0'");
+    $available = [];
     while ($row = $res->fetch_assoc()) {
-        $agents[] = $row['email'];
+        if (agentAvailableNow((string)$row['agenttime'], (string)$row['agenttzone'])) {
+            $available[] = (string)$row['email'];
+        }
     }
+    $res->free();
+    shuffle($available);                       // was: ORDER BY RAND() LIMIT 5
+    $agents = array_slice($available, 0, 5);
+
     if (count($agents) === 0) {
         echo '<div class="textdiv">No available agents</div>';
         $db->close();

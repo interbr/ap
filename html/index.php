@@ -2,74 +2,24 @@
 declare(strict_types=1);
 define('__ROOT__', dirname(dirname(__FILE__)));
 require_once(__ROOT__ . '/php/configuration.php');
+require_once(__ROOT__ . '/php/agenttime.php');
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $db = new mysqli($GLOBALS['dbHost'], $GLOBALS['dbUser'], $GLOBALS['dbpw'], $GLOBALS['db']);
 $db->set_charset('utf8mb4');
 
-function hourToSlot(int $hour): string {
-    if ($hour >= 0 && $hour < 6) return '0-6';
-    if ($hour >= 6 && $hour < 10) return '6-10';
-    if ($hour >= 10 && $hour < 12) return '10-12';
-    if ($hour >= 12 && $hour < 15) return '12-15';
-    if ($hour >= 15 && $hour < 18) return '15-18';
-    if ($hour >= 18 && $hour < 20) return '18-20';
-    if ($hour >= 20 && $hour < 22) return '20-22';
-    return '22-24';
-}
-
-$timezones = [
-    'none',
-    'Europe/London',
-    'Pacific/Wake',
-    'Pacific/Apia',
-    'Pacific/Honolulu',
-    'America/Anchorage',
-    'America/Los_Angeles',
-    'America/Chihuahua',
-    'America/Chicago',
-    'America/Bogota',
-    'America/Caracas',
-    'America/Sao_Paulo',
-    'America/Noronha',
-    'Atlantic/Azores',
-    'Europe/Berlin',
-    'Europe/Istanbul',
-    'Europe/Moscow',
-    'Asia/Tbilisi',
-    'Asia/Karachi',
-    'Asia/Novosibirsk',
-    'Asia/Bangkok',
-    'Asia/Hong_Kong',
-    'Asia/Seoul',
-    'Australia/Sydney',
-    'Asia/Magadan'
-];
-
-$conditions = [];
-foreach ($timezones as $tz) {
-    if ($tz === 'none') {
-        $conditions[] = "(agenttzone = 'none' AND agenttime LIKE '%never%')";
-        continue;
-    }
-    try {
-        $dt = new DateTimeImmutable('now', new DateTimeZone($tz));
-        $hour = (int)$dt->format('G');
-        $slot = $db->real_escape_string(hourToSlot($hour));
-        $tzEscaped = $db->real_escape_string($tz);
-        $conditions[] = "(agenttzone = '{$tzEscaped}' AND agenttime LIKE '%{$slot}%')";
-    } catch (Exception $e) {
-        // If timezone is invalid for any reason, skip it.
-        continue;
+// How many agents are available right now? The 7-day weekly timetable
+// (agents.agenttime) is examined day-aware against each agent's own
+// timezone; legacy slot lists and 'never' keep their old meaning
+// (see php/agenttime.php).
+$activeNumber = 0;
+$res = $db->query("SELECT agenttzone, agenttime FROM agents WHERE active='1' AND busy='0'");
+while ($row = $res->fetch_assoc()) {
+    if (agentAvailableNow((string)$row['agenttime'], (string)$row['agenttzone'])) {
+        $activeNumber++;
     }
 }
-
-$whereTime = $conditions ? '(' . implode(' OR ', $conditions) . ')' : "1=0";
-$sql = "SELECT COUNT(*) AS cnt FROM agents WHERE active='1' AND busy='0' AND {$whereTime}";
-
-$result = $db->query($sql);
-$row = $result->fetch_assoc();
-$activeNumber = isset($row['cnt']) ? (int)$row['cnt'] : 0;
+$res->free();
 
 $db->close();
 ?>

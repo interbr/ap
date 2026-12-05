@@ -3,6 +3,7 @@ declare(strict_types=1);
 define('__ROOT__', dirname(dirname(__FILE__)));
 require_once __ROOT__ . '/../php/question.php';
 require_once __ROOT__ . '/../php/configuration.php';
+require_once __ROOT__ . '/../php/agenttime.php';
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 try {
@@ -15,54 +16,19 @@ try {
     exit;
 }
 
-function slotForHour(int $hour): string {
-    return match (true) {
-        $hour >= 0 && $hour < 6 => '0-6',
-        $hour >= 6 && $hour < 10 => '6-10',
-        $hour >= 10 && $hour < 12 => '10-12',
-        $hour >= 12 && $hour < 15 => '12-15',
-        $hour >= 15 && $hour < 18 => '15-18',
-        $hour >= 18 && $hour < 20 => '18-20',
-        $hour >= 20 && $hour < 22 => '20-22',
-        default => '22-24',
-    };
-}
-
-$zones = [
-    'Pacific/Wake' => null, 'Pacific/Apia' => null, 'Pacific/Honolulu' => null,
-    'America/Anchorage' => null, 'America/Los_Angeles' => null, 'America/Chihuahua' => null,
-    'America/Chicago' => null, 'America/Bogota' => null, 'America/Caracas' => null,
-    'America/Sao_Paulo' => null, 'America/Noronha' => null, 'Atlantic/Azores' => null,
-    'Europe/London' => null, 'Europe/Berlin' => null, 'Europe/Istanbul' => null,
-    'Europe/Moscow' => null, 'Asia/Tbilisi' => null, 'Asia/Karachi' => null,
-    'Asia/Novosibirsk' => null, 'Asia/Bangkok' => null, 'Asia/Hong_Kong' => null,
-    'Asia/Seoul' => null, 'Australia/Sydney' => null, 'Asia/Magadan' => null,
-];
-
-// compute slot for each timezone
-foreach (array_keys($zones) as $tz) {
-    try {
-        $dt = new DateTimeImmutable('now', new DateTimeZone($tz));
-        $zones[$tz] = slotForHour((int)$dt->format('G'));
-    } catch (Throwable $e) {
-        $zones[$tz] = '0-6';
-    }
-}
-
-// build CASE mapping for SQL safely (we'll escape values with mysqli_real_escape_string)
-$caseClauses = [];
-foreach ($zones as $tz => $slot) {
-    $caseClauses[] = "WHEN agenttzone = '" . $db->real_escape_string($tz) . "' THEN '%" . $db->real_escape_string($slot) . "%'";
-}
-$caseSql = implode("\n", $caseClauses);
-
-// count active agents
-$sql = "SELECT COUNT(*) AS cnt FROM agents
-        WHERE active = '1' AND busy = '0' AND agenttime LIKE CASE WHEN agenttzone = 'none' THEN '%never%' $caseSql END";
+// How many agents are available right now? The 7-day weekly timetable
+// (agents.agenttime) is examined day-aware against each agent's own
+// timezone; legacy slot lists and 'never' keep their old meaning
+// (see php/agenttime.php).
+$activeNumber = 0;
 try {
-    $res = $db->query($sql);
-    $row = $res->fetch_assoc();
-    $activeNumber = (int)($row['cnt'] ?? 0);
+    $res = $db->query("SELECT agenttzone, agenttime FROM agents WHERE active='1' AND busy='0'");
+    while ($row = $res->fetch_assoc()) {
+        if (agentAvailableNow((string)$row['agenttime'], (string)$row['agenttzone'])) {
+            $activeNumber++;
+        }
+    }
+    $res->free();
 } catch (Throwable $e) {
     error_log('question/index active agent count error: ' . $e->getMessage());
     $activeNumber = 0;
