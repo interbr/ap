@@ -17,6 +17,18 @@ if ($safeID === '' || $file === '' || !preg_match('/^[A-Za-z0-9._-]+-(a|v)-[a-f0
     http_response_code(400);
     exit('Bad request');
 }
+
+/* ---------- attachment access policy (see serveupload.php) ----------
+ * Open while the question is in the writing process; CLOSED for the
+ * question zone once verify/sent set the marker — then only an answering
+ * agent's HDFEPPANSW session bound to this question may serve it. */
+require_once __DIR__ . '/questionassentin-common.php';
+$qaAnswerZone = (session_name() === 'HDFEPPANSW');
+if ($qaAnswerZone !== qaUploadBlocked($safeID)) {
+    header('Cache-Control: no-store');
+    http_response_code(403);
+    exit('Attachments closed');
+}
 $path = RECORDINGS_DIR . '/' . $safeID . '/' . $file;
 if (!is_file($path) || !str_starts_with(realpath($path), (string)realpath(RECORDINGS_DIR))) {
     http_response_code(404);

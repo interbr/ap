@@ -17,6 +17,22 @@ if ($safeID === '' || $rel === '' || !preg_match('/^[A-Za-z0-9._\/-]+$/', $rel) 
     http_response_code(400);
     exit('Bad request');
 }
+
+/* ---------- attachment access policy ----------
+ * While the question is in the writing process (no verify/sent marker)
+ * the author's question-zone session may fetch its attachments via the
+ * website. Once the question was given to verify or sent to the agents,
+ * the attachments are CLOSED for the question zone: only an answering
+ * agent's session (HDFEPPANSW answer zone, bound to this question) may
+ * serve them. Direct URL access without a bound session never reaches a
+ * file at all — the path is built from the session's question ID only. */
+require_once __ROOT__ . '/questionassentin-common.php';
+$qaAnswerZone = (session_name() === 'HDFEPPANSW');
+if ($qaAnswerZone !== qaUploadBlocked($safeID)) {
+    header('Cache-Control: no-store');
+    http_response_code(403);
+    exit('Attachments closed');
+}
 $baseDir = realpath(UPLOADS_DIR . '/' . $safeID);
 $path = realpath(UPLOADS_DIR . '/' . $safeID . '/' . $rel);
 if ($baseDir === false || $path === false || !str_starts_with($path, $baseDir) || !is_file($path)) {
