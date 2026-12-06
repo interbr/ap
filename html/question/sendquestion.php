@@ -203,7 +203,7 @@ try {
 
     /* sent to the agents: drop the "question is sent" marker so the upload
      * form and the upload endpoints refuse further uploads */
-    require_once __ROOT__ . '/questionassentin-common.php';
+    require_once __DIR__ . '/questionassentin-common.php';
     qaWriteSentMarker(preg_replace('/[^A-Za-z0-9_-]/', '', (string)$id));
 
     /* the browser kept the question state until it was verified and sent —

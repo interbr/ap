@@ -11,8 +11,8 @@ declare(strict_types=1);
  * cheap: unchanged documents answer with 304.
  */
 define('__ROOT__', dirname(__FILE__));
-require_once __ROOT__ . '/recordingconfig.php';
-require_once __ROOT__ . '/qa_session.php';
+require_once __DIR__ . '/recordingconfig.php';
+require_once __DIR__ . '/qa_session.php';
 
 $safeID = preg_replace('/[^A-Za-z0-9_-]/', '', (string)($_SESSION['questionID'] ?? ''));
 $docToken = preg_replace('/[^A-Za-z0-9-]/', '', (string)($_GET['token'] ?? ''));
@@ -33,7 +33,7 @@ if ($fileName === '' || !is_array($cred)
 }
 /* recall the permissions: verify the public share, re-create it with edit
  * rights when it vanished, and persist the new link in the sidecar */
-require_once __ROOT__ . '/ncshare.php';
+require_once __DIR__ . '/ncshare.php';
 $shr = ncEnsurePublicShare($meta, $sidecarFile, $safeID);
 if (!$shr['ok']) { http_response_code(400); exit; }
 $shareToken = $shr['shareToken'];

@@ -9,8 +9,8 @@ declare(strict_types=1);
  *   - returns the ready-to-use iframe URL with WOPISrc and access token.
  */
 define('__ROOT__', dirname(__FILE__));
-require_once __ROOT__ . '/recordingconfig.php';
-require_once __ROOT__ . '/qa_session.php';
+require_once __DIR__ . '/recordingconfig.php';
+require_once __DIR__ . '/qa_session.php';
 header('Content-Type: application/json; charset=utf-8');
 
 $questionID = isset($_SESSION['questionID']) ? (string)$_SESSION['questionID'] : '';
@@ -36,7 +36,7 @@ if ($fileName === '' || !is_array($cred) || empty($cred['base'])) {
 }
 /* recall the permissions: verify the public share, re-create it with edit
  * rights when it vanished, and persist the new link in the sidecar */
-require_once __ROOT__ . '/ncshare.php';
+require_once __DIR__ . '/ncshare.php';
 $shr = ncEnsurePublicShare($meta, $sidecarFile, $safeID);
 if (!$shr['ok']) {
     http_response_code(400);

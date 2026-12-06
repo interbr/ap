@@ -12,8 +12,8 @@ declare(strict_types=1);
  */
 define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
-require_once __ROOT__ . '/recordingconfig.php';
-require_once __ROOT__ . '/qa_session.php';
+require_once __DIR__ . '/recordingconfig.php';
+require_once __DIR__ . '/qa_session.php';
 umask(0002); /* recordings and directories stay writable for the www-data group */
 header('Content-Type: application/json; charset=UTF-8');
 
@@ -55,7 +55,7 @@ if ($safeID === '') {
     respond(400, ['ok' => false, 'error' => 'Invalid question ID']);
 }
 /* the "question is sent" marker locks the question complex against uploads */
-require_once __ROOT__ . '/questionassentin-common.php';
+require_once __DIR__ . '/questionassentin-common.php';
 if (qaUploadBlocked($safeID)) {
     error_log('saverecording: refused for sent question ' . $safeID);
     respond(403, ['ok' => false, 'error' => 'This question was sent — recordings are no longer allowed.']);

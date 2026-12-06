@@ -7,8 +7,8 @@ declare(strict_types=1);
  * range requests so the player can seek.
  */
 define('__ROOT__', dirname(__FILE__));
-require_once __ROOT__ . '/recordingconfig.php';
-require_once __ROOT__ . '/qa_session.php';
+require_once __DIR__ . '/recordingconfig.php';
+require_once __DIR__ . '/qa_session.php';
 
 $questionID = isset($_SESSION['questionID']) ? (string)$_SESSION['questionID'] : '';
 $safeID = preg_replace('/[^A-Za-z0-9_-]/', '', $questionID);

@@ -22,7 +22,7 @@ declare(strict_types=1);
 define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-require_once __ROOT__ . '/qa_session.php';
+require_once __DIR__ . '/qa_session.php';
 
 define('QA_DATA_DIR', '/var/www/data_hdfepp.io');
 
@@ -227,7 +227,7 @@ if ($mode === 'items') {
      * WITHOUT the sent/verifying block: the ANSWER side loads the complex
      * of a question that was already sent and is being answered now.
      * Still session questionID-scoped. */
-    require_once __ROOT__ . '/questionassentin-common.php';
+    require_once __DIR__ . '/questionassentin-common.php';
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     echo json_encode([

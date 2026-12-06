@@ -8,15 +8,15 @@ declare(strict_types=1);
  * into Collabora.
  */
 define('__ROOT__', dirname(__FILE__));
-require_once __ROOT__ . '/recordingconfig.php';
-require_once __ROOT__ . '/qa_session.php';
+require_once __DIR__ . '/recordingconfig.php';
+require_once __DIR__ . '/qa_session.php';
 header('Content-Type: application/json; charset=utf-8');
 
 $questionID = isset($_SESSION['questionID']) ? (string)$_SESSION['questionID'] : '';
 $safeID = preg_replace('/[^A-Za-z0-9_-]/', '', $questionID);
 if ($safeID === '') { http_response_code(400); exit(json_encode(['ok' => false, 'error' => 'no question in session'])); }
 /* the "question is sent" marker locks the question complex against uploads */
-require_once __ROOT__ . '/questionassentin-common.php';
+require_once __DIR__ . '/questionassentin-common.php';
 if (qaUploadBlocked($safeID)) {
     error_log('createoffice: refused for sent question ' . $safeID);
     http_response_code(403);

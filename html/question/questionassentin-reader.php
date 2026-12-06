@@ -20,8 +20,8 @@ declare(strict_types=1);
 define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-require_once __ROOT__ . '/qa_session.php';
-require_once __ROOT__ . '/questionassentin-common.php';
+require_once __DIR__ . '/qa_session.php';
+require_once __DIR__ . '/questionassentin-common.php';
 
 $safeID = preg_replace('/[^A-Za-z0-9_-]/', '', (string)($_SESSION['questionID'] ?? ''));
 $human = (($_GET['mode'] ?? 'json') === 'read');
