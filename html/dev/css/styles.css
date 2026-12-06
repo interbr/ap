@@ -279,6 +279,18 @@ label.error {
     accent-color: #6dbf3e;
 }
 
+/* the volume percentage next to the slider */
+.player .pVolPct,
+.attMediaBox .pVolPct,
+.attMiniVolPct {
+    font-family: courier, monospace;
+    font-size: 11px;
+    color: #456;
+    min-width: 34px;
+    text-align: left;
+    user-select: none;
+}
+
 .attMiniVol {
     width: 88%;
     accent-color: #6dbf3e;

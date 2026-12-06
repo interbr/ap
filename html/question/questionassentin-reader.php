@@ -101,5 +101,6 @@ echo json_encode([
     'sent' => false,
     'text' => $questionText,
     'items' => $items,
+    'media' => qaReadMediaExtras($safeID),
     'recalledAt' => gmdate('c'),
 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);

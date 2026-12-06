@@ -36,6 +36,28 @@ function qaWriteSentMarker(string $safeID): void {
     @file_put_contents(qaSentMarkerFile($safeID), 'question sent ' . gmdate('c') . "\n");
 }
 
+/* ---------- media extras ----------
+ * Client-side media preferences of the question bearer, stored next to the
+ * attachment sidecars and read back by questionassentin-reader.php:
+ *   uploads/<questionID>/mediaextras.json  e.g. {"volume":0.8} */
+function qaMediaExtrasFile(string $safeID): string {
+    return QA_DATA_DIR . '/uploads/' . $safeID . '/mediaextras.json';
+}
+function qaReadMediaExtras(string $safeID): array {
+    if ($safeID === '' || !is_file(qaMediaExtrasFile($safeID))) { return []; }
+    $d = json_decode((string)file_get_contents(qaMediaExtrasFile($safeID)), true);
+    return is_array($d) ? $d : [];
+}
+function qaWriteMediaExtras(string $safeID, array $extras): bool {
+    if ($safeID === '') { return false; }
+    $dir = QA_DATA_DIR . '/uploads/' . $safeID;
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true)) { return false; }
+    return @file_put_contents(
+        qaMediaExtrasFile($safeID),
+        json_encode($extras, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n"
+    ) !== false;
+}
+
 /** Fold whisper-orig (+ whisper-en token stream) into the segment shape
  * the transcript area consumes: {language, segments:[{from,to,text,textEn}]} */
 function qaFoldTranscript(array $g, string $recDir): ?array {

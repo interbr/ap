@@ -235,6 +235,7 @@ if ($mode === 'items') {
         'questionID' => $safeID,
         'items' => qaGatherItems($safeID)['items'],
         'uploadAllowed' => !qaUploadBlocked($safeID),
+        'media' => qaReadMediaExtras($safeID),
         'generatedAt' => gmdate('c'),
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     exit;

@@ -309,6 +309,10 @@ $(function(){
         $wqTa.val(r.text).change();
         wqDirty = true;
       }
+      /* the question bearer's media extras (e.g. replay volume) */
+      if (r.media && typeof r.media.volume === 'number') {
+        setPlayerVolume(r.media.volume);
+      }
       $.each(r.items || [], function (i, s) {
         /* defensive dedupe: a draft may already carry the same recording
          * under its versioned name (…-original.webm) — keep one item */
@@ -390,6 +394,11 @@ $(function(){
       if (!d || !d.ok) { return; }
       /* the "question is sent" marker decides about upload permission */
       attSetUploadPermission(d.uploadAllowed !== false);
+      /* the question bearer's media extras (e.g. replay volume) as the
+       * starting level for the answering agent's players */
+      if (d.media && typeof d.media.volume === 'number') {
+        setPlayerVolume(d.media.volume);
+      }
       $.each(d.items || [], function (i, s) {
         var it = attAdd({
           name: s.name, mime: s.mime, kind: s.kind,
@@ -575,20 +584,41 @@ $(function(){
   /* ---------- Full width audio player with prominent speed settings ---------- */
   var SPEEDS = [0.75, 1, 1.5, 2, 2.5, 3];
 
-  /* One shared volume level for all replays; every player starts there. */
+  /* One shared volume level for all replays; every player starts there.
+   * The question bearer's setting is stored on the server in the media
+   * extras (uploads/<id>/mediaextras.json, read back by
+   * questionassentin-reader.php) and recalled with the question. */
   var playerVolume = 1;
+  var playerVolumeSaveTimer = null;
+
+  function attSavePlayerVolume() {
+    if (ATT_CONTEXT !== 'write') { return; } /* the bearer's setting only */
+    if (playerVolumeSaveTimer) { clearTimeout(playerVolumeSaveTimer); }
+    playerVolumeSaveTimer = setTimeout(function () {
+      playerVolumeSaveTimer = null;
+      $.post(ATT_BASE + 'mediasettings.php', { volume: playerVolume })
+        .fail(function () { /* closed or offline: keep the local level */ });
+    }, 600);
+  }
+  function setPlayerVolume(v) {
+    playerVolume = Math.max(0, Math.min(1, Number(v) || 0));
+    $.each(attLiveMedia, function (i, m) { try { m.volume = playerVolume; } catch (e) {} });
+    $('.pVol, .attMiniVol').each(function () { this.value = Math.round(playerVolume * 100); });
+    $('.pVolPct, .attMiniVolPct').each(function () {
+      $(this).text(Math.round(playerVolume * 100) + '%');
+    });
+    attSavePlayerVolume();
+  }
 
   function makeVolumeControl(media) {
     var $wrap = $('<span class="pVolWrap"></span>');
     $wrap.append('<span class="pVolIcon">🔊</span>');
-    var $slider = $('<input type="range" class="pVol" min="0" max="100">')
+    var $slider = $('<input type="range" class="pVol" min="0" max="100" title="Volume">')
       .val(Math.round(playerVolume * 100));
     media.volume = playerVolume;
-    $slider.on('input', function () {
-      playerVolume = this.value / 100;
-      media.volume = playerVolume;
-    });
+    $slider.on('input', function () { setPlayerVolume(this.value / 100); });
     $wrap.append($slider);
+    $wrap.append($('<span class="pVolPct"></span>').text(Math.round(playerVolume * 100) + '%'));
     return $wrap;
   }
 
@@ -1171,12 +1201,10 @@ $(function(){
     var $vol = $('<input type="range" class="attMiniVol" min="0" max="100" title="Volume">')
       .val(Math.round(playerVolume * 100));
     audio.volume = playerVolume;
-    $vol.on('input', function () {
-      playerVolume = this.value / 100;
-      audio.volume = playerVolume;
-    });
+    $vol.on('input', function () { setPlayerVolume(this.value / 100); });
     $vol.on('click', function (e) { e.stopPropagation(); });
-    $p.append($btn, $time, $seek, $vol);
+    $p.append($btn, $time, $seek, $vol,
+      $('<span class="attMiniVolPct"></span>').text(Math.round(playerVolume * 100) + '%'));
     return $p;
   }
 
