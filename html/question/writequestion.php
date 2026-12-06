@@ -1,3 +1,10 @@
+<?php
+/* never let the browser cache this page: the pull-lever and attachment
+ * logic is inline and must always match the server code */
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Expires: Thu, 19 Nov 1981 08:52:00 GMT');
+header('Pragma: no-cache');
+?>
 <div class="textdiv" id="writeQuestionIDInfo"><i>Now write your question:</i></div>
 <div id="writeQuestionTextarea">
   <div class="textdiv">
@@ -8,21 +15,5 @@
     <div class="textdiv">
       <button id="clickPreviewquestion" type="button">Preview</button>
     </div>
+    <?php $ATT_CTX = 'write'; $ATT_BASE = ''; require __DIR__ . '/attachmentarea.php'; ?>
 </div>
-<script type="text/javascript">
-$(function(){
-  $('#clickPreviewquestion').on('click', function(){
-    var question = $("textarea#content").val();
-    $.ajax({
-      type: "POST",
-      url: "savequestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>",
-      data: { question: question },
-      complete: function () {
-        $('#previewQuestion').load('previewquestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>').hide().fadeIn(1000);
-        $('#writeQuestionIDInfo').slideUp(1000);
-      }
-    });
-    return false;
-  });
-});
-</script>

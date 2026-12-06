@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-define('__ROOT__', dirname(dirname(__FILE__)));
+define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
 header('Content-Type: text/html; charset=utf-8');
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
@@ -45,11 +45,19 @@ $db->close();
 if ($sentStatus !== '1') {
     echo '<div id="sendAnswerButton"><button id="clickSendAnswer">Send Answer</button></div>';
 } else {
-    echo 'Answer has been sent!';
+    echo '<div id="answerHasBeenSent">Answer has been sent!</div>';
 }
 ?>
 <script type="text/javascript">
 $(function(){
+    /* the answer is on its way to the agents: slide up every other open
+     * .textdiv and leave only the "Answer has been sent!" box */
+    if ($('#answerHasBeenSent').length) {
+        var $keep = $('#answerHasBeenSent').closest('.textdiv');
+        $('.textdiv').not($keep).each(function () {
+            if ($(this).is(':visible')) { $(this).slideUp('slow'); }
+        });
+    }
     $('#clickSendAnswer').on('click', function(){
         $.ajax({
             type: "POST",

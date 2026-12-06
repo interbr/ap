@@ -1,0 +1,2052 @@
+<?php
+/* attachmentarea.php — the shared attachment area: drop / paste / select,
+ * recordings (audio + video with live transcript), the DIN A attachment
+ * grid, the display area (players, document viewer, office embed), the
+ * picture toolbox, annotation space, color marks and the pull-html lever.
+ *
+ * Included by question/writequestion.php (context "write") and by
+ * answer/answer.php (context "answer"). Before including, set:
+ *   $ATT_CTX   'write' (default) or 'answer'
+ *   $ATT_BASE  '' in the question zone, '../question/' from the answer zone
+ * All attachment endpoints are session questionID-scoped: the including
+ * page must have bound $_SESSION['questionID'] to the right question. */
+$ATT_CTX = (isset($ATT_CTX) && $ATT_CTX === 'answer') ? 'answer' : 'write';
+$ATT_BASE = isset($ATT_BASE) ? (string)$ATT_BASE : '';
+?>
+    <div class="textdiv" id="mediaDiv">
+      <!-- Audio: volume meter, live transcript, recording -->
+      <div id="mediaAudioPanel" class="mediaPanel" style="display:none">
+        <div class="mediaStatus" id="audioStatus">Audio: records your voice with a live volume meter. After you stop, whisper transcribes the recording in the original language and in English on the server, and the recording is saved in two versions: original and shortened without speech pauses.</div>
+        <div class="mediaButtons">
+          <button id="audioStartBtn" type="button">Start recording</button>
+          <button id="audioStopBtn" type="button" style="display:none">Stop recording</button>
+        </div>
+        <div class="meter" id="audioMeter"></div>
+        <div class="mediaResult" id="audioResult"></div>
+      </div>
+
+      <!-- Video: volume meter, live transcript, recording -->
+      <div id="mediaVideoPanel" class="mediaPanel" style="display:none">
+        <div class="mediaStatus" id="videoStatus">Video: records in an original fashion with a live volume meter. After you stop, the video goes straight into the attachment grid as a placeholder while whisper transcribes it on the server in the original language and in English; it is saved in two versions: original and shortened without speech pauses.</div>
+        <div class="mediaButtons">
+          <button id="videoStartBtn" type="button">Start recording</button>
+          <button id="videoStopBtn" type="button" style="display:none">Stop recording</button>
+        </div>
+        <div class="meter" id="videoMeter"></div>
+        <div class="mediaVideoBox"><video id="videoPreview" autoplay muted playsinline></video></div>
+        <div class="mediaResult" id="videoResult"></div>
+      </div>
+
+      <!-- Attachment area: drop / paste / select, display-area, DIN A grid, color marks.
+           Always visible; the template cell in the grid opens Audio, Video or the
+           Create menu (Writer, Calc, Impress, Draw in Nextcloud/Collabora). -->
+      <div id="mediaUploadPanel" class="mediaPanel">
+        <div class="mediaStatus">Attachments: drop a file here, paste one (picture, video, text or link — pasted text becomes a styled document), or select one — or use the new-attachment cell below the grid for a recording (Audio, Video) or a new office document (Create: Writer, Calc, Impress, Draw, opened in Nextcloud). Uploads will be worked on later with different file types. Click an attachment to show it enlarged above the grid; mark it one by one with the chosen color.</div>
+        <div id="uploadDrop" class="mediaDrop">Drop a file here</div>
+        <div class="mediaPasteRow">
+          <input type="text" id="uploadPaste" placeholder="Paste a picture, a video, text or a link here (Ctrl+V)">
+          <button id="uploadPasteBtn" type="button">Paste in</button>
+        </div>
+        <div id="attPasteNote" class="mediaStatus" style="display:none"></div>
+        <div class="mediaButtons">
+          <button id="uploadSelectBtn" type="button">Select file</button>
+          <input type="file" id="uploadFileInput" style="display:none" multiple>
+        </div>
+
+        <div id="attDisplayArea" class="attDisplayArea">
+          <div class="attDisplayEmpty">Choose an attachment below to show it here enlarged.</div>
+        </div>
+
+        <div id="attToolboxRow" class="attToolboxRow" style="display:none"></div>
+
+        <div id="attAnnoBox" class="attAnnoBox" style="display:none">
+          <div class="attAnnoLabel">Annotation space:</div>
+          <textarea id="attAnnoText" rows="3" placeholder="Notes about this attachment …"></textarea>
+        </div>
+
+        <div id="attGrid" class="attGrid"></div>
+
+        <div id="attColorRow" class="attColorRow">
+          <span class="attColorLabel">Mark as:</span>
+        </div>
+      </div>
+    </div>
+<script type="text/javascript">
+$(function(){
+  var ATT_CONTEXT = <?php echo json_encode($ATT_CTX); ?>;
+  var ATT_BASE = <?php echo json_encode($ATT_BASE); ?>;
+  /* upload permission: the write form may upload; the answer side waits for
+   * the question-complex response, which carries the "question is sent"
+   * marker decision (questionissentin.txt in the question's upload folder) */
+  var ATT_CAN_UPLOAD = ATT_CONTEXT === 'write';
+  /* answer context: every request (ajax AND media/thumb URLs) is marked
+   * with qa_zone=answer so the endpoints open the answer zone's own
+   * session (HDFEPPANSW) — an open question-writing tab in the same
+   * browser keeps its own session untouched */
+  function attZoneSuffix(url) {
+    if (ATT_CONTEXT !== 'answer') { return ''; }
+    return (url.indexOf('?') === -1 ? '?' : '&') + 'qa_zone=answer';
+  }
+  if (ATT_CONTEXT === 'answer') {
+    jQuery.ajaxPrefilter(function (options) {
+      if (!options.url || /^(https?:|data:)/.test(options.url)) { return; }
+      options.url += attZoneSuffix(options.url);
+    });
+  }
+  var attItems = [];   /* the whole attachment state of this page */
+  var attNextId = 1;
+
+<?php if ($ATT_CTX === 'write'): ?>
+  /* ---------- Preview (unchanged behaviour) ---------- */
+  /* ---------- Preview (unchanged behaviour) ---------- */
+  $('#clickPreviewquestion').on('click', function(){
+    var question = $("textarea#content").val();
+    $.ajax({
+      type: "POST",
+      url: "<?php echo $ATT_BASE; ?>savequestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>",
+      data: { question: question },
+      complete: function () {
+        $('#previewQuestion').load('previewquestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>').hide().fadeIn(1000);
+        $('#writeQuestionIDInfo').slideUp(1000);
+        /* the question text is on the server now — the browser keeps the
+         * full state (text + attachments) until the question is sent */
+        if (typeof wqDraftKeep === 'function') { wqDraftKeep(); }
+      }
+    });
+    return false;
+  });
+
+  /* ---------- Question-state persistence: localStorage + assentin revival ----------
+   * The whole question state is remembered by the browser until the
+   * question is verified and sent to the agents:
+   *   - the question text and
+   *   - the attachment grid (uploads, recordings, notes, color marks,
+   *     stamps, transcripts — everything that lives on the server; blob
+   *     URLs of unsaved media are the only thing that cannot survive).
+   * It is stored in localStorage under the question id and revived when
+   * the user returns. When there is no local draft, the state is revived
+   * from the server via questionassentin-format.php?mode=json (the
+   * question-complex reader). The draft is cleared by sendquestion.php
+   * once the question is sent. */
+  var wqQid = <?php echo json_encode((string)($_GET['id'] ?? '')); ?>;
+  var wqDraftKey = 'hdfeppDraft_' + wqQid;
+  var $wqTa = $('textarea#content');
+  var wqSavedText = $wqTa.val();   /* last state known to be on the server */
+  var wqDirty = false;
+  var wqDraftTimer = null;
+
+  function wqItemSerializable(it) {
+    /* blob: URLs die with the session — everything server-side survives */
+    var src = (it.src && it.src.indexOf('blob:') === 0) ? null : (it.src || null);
+    if (!src && it.blob) { return null; }
+    return {
+      id: it.id, name: it.name, mime: it.mime, kind: it.kind,
+      src: src, size: it.size || null,
+      pages: it.pages || null, thumb: it.thumb || null,
+      pending: it.pending || [], nextcloud: it.nextcloud || null,
+      note: it.note || '', stamps: it.stamps || [],
+      transcript: it.transcript || null, versions: it.versions || null,
+      superfile: it.superfile === true, officeToken: it.officeToken || null,
+      cat: it.cat || null, text: it.text || null
+    };
+  }
+  function wqComplexSnapshot() {
+    var items = [];
+    $.each(attItems || [], function (i, it) {
+      var s = wqItemSerializable(it);
+      if (s) { items.push(s); }
+    });
+    return { v: 2, text: $wqTa.val(), savedAt: new Date().toISOString(), items: items };
+  }
+  function wqDraftStore() {
+    /* Quota-safe: localStorage holds ~5 MB and a big document's OCR page
+     * overlays can be ~100 KB each. If the full snapshot does not fit,
+     * degrade gracefully (drop page overlays, then transcripts — both are
+     * refilled from the server on revival) instead of losing everything. */
+    var level, json;
+    for (level = 0; level <= 2; level++) {
+      try {
+        var snap = wqComplexSnapshot();
+        if (level >= 1) {
+          $.each(snap.items, function (i, s) {
+            if (s.pages) { s.pages = null; s.pagesWereStripped = true; }
+          });
+          snap.degradedPages = true;
+        }
+        if (level >= 2) {
+          $.each(snap.items, function (i, s) {
+            if (s.transcript) { s.transcript = null; s.transcriptWereStripped = true; }
+          });
+          snap.degradedTranscripts = true;
+        }
+        json = JSON.stringify(snap);
+        localStorage.setItem(wqDraftKey, json);
+        return; /* fits at this level */
+      } catch (err) { /* quota exceeded — degrade and retry */ }
+    }
+    /* last resort: keep at least the text */
+    try {
+      localStorage.setItem(wqDraftKey, JSON.stringify({
+        v: 2, text: $wqTa.val(), savedAt: new Date().toISOString(), items: []
+      }));
+    } catch (err) {}
+  }
+  /* refill data that a degraded draft dropped: OCR page overlays and
+   * transcripts are still on the server in the question-complex */
+  function wqTopUpFromServer() {
+    var needPages = false, needTranscripts = false;
+    $.each(attItems, function (i, it) {
+      if ((it.kind === 'document' || it.kind === 'pdf') && !it.pages) { needPages = true; }
+      if ((it.kind === 'audio' || it.kind === 'video') && !it.transcript) { needTranscripts = true; }
+    });
+    if (!needPages && !needTranscripts) { return; }
+    $.getJSON(ATT_BASE + 'questionassentin-format.php?mode=json').done(function (d) {
+      if (!d || !d.ok) { return; }
+      var byName = {}, recByToken = {}, got = 0;
+      $.each(d.attachments || [], function (i, a) { byName[a.name] = a; });
+      $.each(d.recordings || [], function (i, r) { recByToken[r.token] = r; });
+      $.each(attItems, function (i, it) {
+        var a = byName[it.name];
+        if (a && needPages && (it.kind === 'document' || it.kind === 'pdf') && !it.pages
+            && a.pages && a.pages.length) {
+          it.pages = $.map(a.pages, function (p) {
+            var c = $.extend({}, p); delete c.jpgFile; return c;
+          });
+          got++;
+        }
+        var tok = attRecToken(it.name) || it.name;
+        var r = recByToken[tok];
+        if (r && needTranscripts && (it.kind === 'audio' || it.kind === 'video')
+            && !it.transcript && r.transcript) {
+          it.transcript = r.transcript;
+          got++;
+        }
+      });
+      if (got) { renderAttGrid(); }
+    });
+  }
+  function wqDraftClear() {
+    try { localStorage.removeItem(wqDraftKey); } catch (err) {}
+    wqSavedText = $wqTa.val();
+    wqDirty = false;
+    $('#wqDraftNotice').remove();
+  }
+  window.wqDraftClear = wqDraftClear;
+  /* called after the preview saved the text on the server: the draft stays,
+   * only the dirty flag is settled */
+  function wqDraftKeep() {
+    wqSavedText = $wqTa.val();
+    wqDirty = false;
+    wqDraftStore();
+  }
+  window.wqDraftKeep = wqDraftKeep;
+
+  /* One recording = one grid item: original + shortened share the token.
+   * `20261206-112027-v-80d87c9e-original.webm` -> `20261206-112027-v-80d87c9e` */
+  function attRecToken(name) {
+    if (!name) { return null; }
+    var m = String(name).match(
+      /^(.*)-(original|shortened)\.(webm|wav|mp3|ogg|m4a|flac|opus|weba|mp4|mov|mkv)$/i
+    );
+    return m ? m[1] : null;
+  }
+  /* Same recording under two namings (server token vs. versioned filename)? */
+  function attRecSame(a, b) {
+    if (!a || !b) { return false; }
+    if (a === b) { return true; }
+    var ta = attRecToken(a), tb = attRecToken(b);
+    if (ta === b || a === tb) { return true; }
+    return ta !== null && tb !== null && ta === tb;
+  }
+
+  function wqReviveItem(s) {
+    var item = attAdd({
+      name: s.name, mime: s.mime, kind: s.kind, src: s.src,
+      pages: s.pages, thumb: s.thumb, pending: s.pending,
+      nextcloud: s.nextcloud, note: s.note, stamps: s.stamps,
+      transcript: s.transcript, versions: s.versions
+    });
+    item.size = s.size || null;
+    item.superfile = s.superfile === true;
+    item.officeToken = s.officeToken || null;
+    item.cat = s.cat || null;
+    item.text = s.text || null;
+    return item;
+  }
+
+  /* ---------- recall: questionassentin-reader.php is the basis ----------
+   * The server delivers the unsent question-complex (text, attachments,
+   * recordings, transcripts) in exactly the shape the form consumes. The
+   * browser draft (hdfeppDraft_<id>) is only an overlay on top: it adds
+   * client-side state (notes, color marks, stamps, office tokens,
+   * cloud documents that live in Nextcloud) and its text wins when the
+   * user typed after the last preview save. */
+  function wqRecallQuestion() {
+    var local = null;
+    try {
+      var localRaw = localStorage.getItem(wqDraftKey);
+      if (localRaw) {
+        var d = JSON.parse(localRaw);
+        if (d && d.v === 2) { local = d; }
+      }
+    } catch (err) {}
+    $.getJSON(ATT_BASE + 'questionassentin-reader.php').done(function (r) {
+      if (!r || !r.ok) {
+        if (r && (r.sent || r.verifying)) {
+          /* given to verify (or already sent) — reopening is blocked and
+           * the browser draft is stale: drop it and say so */
+          try { localStorage.removeItem(wqDraftKey); } catch (err) {}
+          $('<div class="textdiv" id="wqDraftNotice"></div>')
+            .text(r.sent
+              ? 'This question was already sent to the agents — it cannot be reopened.'
+              : 'This question was given to verify — it is blocked from reopening.')
+            .insertBefore('#writeQuestionTextarea');
+        }
+        return;
+      }
+      var recalled = 0, overlaid = 0;
+      if (r.text && r.text !== $wqTa.val()) {
+        $wqTa.val(r.text).change();
+        wqDirty = true;
+      }
+      $.each(r.items || [], function (i, s) {
+        /* defensive dedupe: a draft may already carry the same recording
+         * under its versioned name (…-original.webm) — keep one item */
+        var dup = null;
+        $.each(attItems, function (j, it) {
+          if (!dup && attRecSame(s.name, it.name)) { dup = it; }
+        });
+        if (dup) { return; }
+        wqReviveItem(s);
+        recalled++;
+      });
+      if (local) {
+        if (local.text && local.text !== $wqTa.val()) {
+          $wqTa.val(local.text).change();
+          wqDirty = true;
+        }
+        $.each(local.items || [], function (i, s) {
+          var hit = null;
+          $.each(attItems, function (j, it) {
+            if (!hit && s.name && attRecSame(s.name, it.name)) { hit = it; }
+          });
+          if (hit) {
+            /* client-side state over the server basis */
+            if (s.note) { hit.note = s.note; }
+            if (s.cat) { hit.cat = s.cat; }
+            if (s.stamps && s.stamps.length) { hit.stamps = s.stamps; }
+            if (s.size) { hit.size = s.size; }
+            overlaid++;
+          } else if (s.src && s.src.indexOf('blob:') !== 0) {
+            /* client-only item: office/cloud documents (Nextcloud), links */
+            wqReviveItem(s);
+            recalled++;
+          }
+        });
+      }
+      wqTopUpFromServer();
+      renderAttGrid();
+      if (recalled || overlaid || wqDirty) {
+        $('<div class="textdiv" id="wqDraftNotice"></div>')
+          .text('Unsent question recalled — basis from the server (questionassentin reader)'
+            + (recalled ? ', ' + recalled + ' attachment(s)/recording(s) loaded' : '')
+            + (overlaid ? ', ' + overlaid + ' local annotation(s)/mark(s) applied' : '')
+            + '. It stays until the question is verified and sent.')
+          .insertBefore('#writeQuestionTextarea');
+      }
+    });
+  }
+  wqRecallQuestion();
+
+  $wqTa.on('input change', function () {
+    wqDirty = $wqTa.val() !== wqSavedText;
+    if (wqDraftTimer) { clearTimeout(wqDraftTimer); }
+    wqDraftTimer = setTimeout(wqDraftStore, 400);
+  });
+
+  $(window).on('beforeunload', function () {
+    if (wqDirty) {
+      wqDraftStore();
+      return 'The question was not sent yet — leaving now would lose the current text. It has been kept as a draft in this browser.';
+    }
+  });
+
+
+
+<?php else: ?>
+  /* ---------- Answer context: the question-complex of the question being
+   * answered arrives from the server (questionassentin format, mode=items —
+   * the same gathering the reader uses, without the sent-block) and is
+   * shown in the same grid the question writer used. Uploads of the
+   * answerer join the same question complex (the session questionID is the
+   * question). */
+  (function attAnswerLoad() {
+    function attPrefix(u) {
+      if (!u) { return null; }
+      if (/^(https?:|blob:|data:)/.test(u)) { return u; }
+      return ATT_BASE + u + attZoneSuffix(u);
+    }
+    $.getJSON(ATT_BASE + 'questionassentin-format.php?mode=items').done(function (d) {
+      if (!d || !d.ok) { return; }
+      /* the "question is sent" marker decides about upload permission */
+      attSetUploadPermission(d.uploadAllowed !== false);
+      $.each(d.items || [], function (i, s) {
+        var it = attAdd({
+          name: s.name, mime: s.mime, kind: s.kind,
+          src: attPrefix(s.src), thumb: attPrefix(s.thumb),
+          pages: s.pages || null, nextcloud: s.nextcloud || null,
+          pending: s.pending || [],
+          transcript: s.transcript || null,
+          versions: s.versions ? {
+            original: attPrefix(s.versions.original),
+            shortened: attPrefix(s.versions.shortened)
+          } : null
+        });
+        it.officeToken = s.officeToken || null;
+        it.size = s.size || null;
+        it.superfile = s.superfile === true;
+        if (it.pages) {
+          /* page urls are relative (pages/<token>/…) — prefix them too */
+          $.each(it.pages, function (j, p) {
+            if (p && p.urls) {
+              $.each(p.urls, function (k, v) {
+                if (typeof v === 'string') { p.urls[k] = attPrefix(v); }
+              });
+            }
+          });
+        }
+      });
+      renderAttGrid();
+    });
+  })();
+
+<?php endif; ?>
+  /* ---------- Media panels, opened from the template cell in the grid ---------- */
+
+  function showPanel(which) {
+    $('#mediaAudioPanel, #mediaVideoPanel').hide();
+    if (which) {
+      $('#' + which).slideDown(200);
+      document.getElementById(which).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  /* Paste a transcript portion into the question textarea; multi-line
+   * blocks start on their own line. */
+  var attPasteNoteTimer = null;
+  function attPasteToQuestion(text) {
+    if (!text) { return; }
+    if (ATT_CONTEXT === 'answer') {
+      /* the answer lives in the etherpad frame — copy the portion to the
+       * clipboard and tell the user to paste it into the pad */
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (err2) { ok = false; }
+        document.body.removeChild(ta);
+        $('#attPasteNote').text(ok
+          ? 'Transcript portion copied — paste it into the answer pad (Ctrl+V).'
+          : 'Copying failed — please select and copy the transcript portion by hand.').show();
+        if (attPasteNoteTimer) { clearTimeout(attPasteNoteTimer); }
+        attPasteNoteTimer = setTimeout(function () { $('#attPasteNote').hide(); }, 6000);
+      } catch (err) {}
+      return;
+    }
+    var $ta = $('textarea#content');
+    var cur = $ta.val();
+    var isBlock = text.indexOf('\n') !== -1;
+    var sep = '';
+    if (cur && isBlock && !/\n$/.test(cur)) { sep = '\n'; }
+    else if (cur && !isBlock && !/\s$/.test(cur)) { sep = ' '; }
+    $ta.val(cur + sep + text).change();
+  }
+
+  function formatSeconds(ms) {
+    var s = Math.round(ms / 1000);
+    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+
+  function fmtTime(t) {
+    if (!isFinite(t)) { return '0:00'; }
+    return Math.floor(t / 60) + ':' + ('0' + Math.floor(t % 60)).slice(-2);
+  }
+
+  /* ---------- Fancy volume meter (LED segments with peak hold) ---------- */
+  function makeMeter(el) {
+    var segCount = 24, segs = [], peak = 0, raf = null;
+    var audioCtx = null, analyser = null, data = null;
+    var $el = $(el);
+    $el.empty();
+    for (var i = 0; i < segCount; i++) { $el.append('<span class="mSeg"></span>'); }
+    segs = $el.children().toArray();
+
+    function frame() {
+      var level = 0;
+      if (analyser) {
+        analyser.getByteTimeDomainData(data);
+        var sum = 0;
+        for (var i = 0; i < data.length; i++) {
+          var v = (data[i] - 128) / 128;
+          sum += v * v;
+        }
+        var rms = Math.sqrt(sum / data.length);
+        level = Math.min(1, rms * 4);
+      }
+      var lit = Math.round(level * segCount);
+      peak = Math.max(peak - 0.01, level);
+      var peakSeg = Math.round(peak * segCount) - 1;
+      for (var j = 0; j < segCount; j++) {
+        var cls = 'mSeg';
+        if (j < lit) {
+          cls += j >= segCount * 0.85 ? ' mRed' : (j >= segCount * 0.6 ? ' mYellow' : ' mGreen');
+        } else if (j === peakSeg) {
+          cls += ' mPeak';
+        }
+        segs[j].className = cls;
+      }
+      raf = requestAnimationFrame(frame);
+    }
+
+    return {
+      attach: function (stream) {
+        try {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AC();
+          var src = audioCtx.createMediaStreamSource(stream);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 512;
+          data = new Uint8Array(analyser.fftSize);
+          src.connect(analyser);
+        } catch (e) { analyser = null; }
+        if (raf === null) { raf = requestAnimationFrame(frame); }
+      },
+      stop: function () {
+        if (raf !== null) { cancelAnimationFrame(raf); raf = null; }
+        segs.forEach(function (s) { s.className = 'mSeg'; });
+        peak = 0;
+        if (audioCtx) { try { audioCtx.close(); } catch (e) {} audioCtx = null; }
+        analyser = null;
+      }
+    };
+  }
+  var audioMeter = makeMeter('#audioMeter');
+  var videoMeter = makeMeter('#videoMeter');
+
+  /* ---------- Upload a finished recording; whisper transcribes it ---------- */
+  function uploadRecording(blob, kind, resultEl, done) {
+    if (!ATT_CAN_UPLOAD) { return; }
+    $(resultEl).text('Saving the ' + kind + ' and transcribing with whisper — this takes about as long as the recording itself …');
+    var fd = new FormData();
+    fd.append('kind', kind);
+    fd.append('recording', blob, kind + '.webm');
+    $.ajax({
+      type: 'POST',
+      url: ATT_BASE + 'saverecording.php',
+      data: fd,
+      processData: false,
+      contentType: false,
+      dataType: 'json',
+      success: function (res) {
+        if (res && res.ok) {
+          var msg = 'Saved in two versions';
+          if (res.pauses && res.pauses.length) { msg += ', ' + res.pauses.length + ' speech pauses cut'; }
+          msg += '. Original: ' + res.original;
+          if (res.shortened) { msg += ' | Shortened without speech pauses: ' + res.shortened; }
+          if (res.warning) { msg += ' (' + res.warning + ')'; }
+          $(resultEl).text(msg);
+        } else {
+          $(resultEl).text('The ' + kind + ' could not be saved' + (res && res.error ? ': ' + res.error : '.'));
+        }
+        if (done) { done(res && res.ok ? res : null); }
+      },
+      error: function () {
+        $(resultEl).text('The ' + kind + ' could not be saved (server error).');
+        if (done) { done(null); }
+      }
+    });
+  }
+
+  /* ---------- Full width audio player with prominent speed settings ---------- */
+  var SPEEDS = [0.75, 1, 1.5, 2, 2.5, 3];
+
+  /* One shared volume level for all replays; every player starts there. */
+  var playerVolume = 1;
+
+  function makeVolumeControl(media) {
+    var $wrap = $('<span class="pVolWrap"></span>');
+    $wrap.append('<span class="pVolIcon">🔊</span>');
+    var $slider = $('<input type="range" class="pVol" min="0" max="100">')
+      .val(Math.round(playerVolume * 100));
+    media.volume = playerVolume;
+    $slider.on('input', function () {
+      playerVolume = this.value / 100;
+      media.volume = playerVolume;
+    });
+    $wrap.append($slider);
+    return $wrap;
+  }
+
+  /* ---------- Transcript: portions in original and English ---------- */
+  /* ---------- Audio ---------- */
+  var audioStream = null, audioRecorder = null, audioChunks = [];
+
+  $('#audioStartBtn').on('click', function () {
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+      $('#audioStatus').text('Audio recording is not supported by this browser.');
+      return false;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      audioStream = stream;
+      audioChunks = [];
+      try { audioRecorder = new MediaRecorder(stream); }
+      catch (e) { audioRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' }); }
+      audioRecorder.ondataavailable = function (e) { if (e.data && e.data.size) { audioChunks.push(e.data); } };
+      audioRecorder.onstop = function () {
+        audioMeter.stop();
+        var blob = new Blob(audioChunks, { type: audioRecorder.mimeType || 'audio/webm' });
+        $('#audioStopBtn').hide(); $('#audioStartBtn').show();
+        $('#audioStatus').text('Recording finished. Whisper is transcribing in the original language and in English …');
+        uploadRecording(blob, 'audio', '#audioResult', function (res) {
+          if (!res) { return; }
+          $('#audioStatus').text('Recording finished. It is in the attachment grid and shown enlarged above it — with the transcript bound to the player.');
+          /* the recording joins the grid; transcript and versions travel
+           * with it so the display area shows player + transcript together */
+          attAdd({
+            name: res.original,
+            src: ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.original),
+            kind: 'audio', mime: 'audio/webm',
+            versions: {
+              original: ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.original),
+              shortened: res.shortened ? ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.shortened) : null
+            },
+            transcript: (res.segments && res.segments.length)
+              ? { language: res.language || '?', segments: res.segments } : null
+          });
+        });
+        if (audioStream) { audioStream.getTracks().forEach(function (t) { t.stop(); }); audioStream = null; }
+      };
+      audioRecorder.start();
+      audioMeter.attach(stream);
+      $('#audioStartBtn').hide(); $('#audioStopBtn').show();
+      $('#audioStatus').text('Recording … the meter shows your volume. The whisper transcript is created on the server when you stop.');
+    }).catch(function () {
+      $('#audioStatus').text('The microphone could not be accessed. Please allow microphone use and try again.');
+    });
+    return false;
+  });
+
+  $('#audioStopBtn').on('click', function () {
+    if (audioRecorder && audioRecorder.state !== 'inactive') { audioRecorder.stop(); }
+    $('#audioStopBtn').hide(); $('#audioStartBtn').show();
+    $('#audioStatus').text('Recording finished.');
+    return false;
+  });
+
+  /* ---------- Video ---------- */
+  var videoStream = null, videoRecorder = null, videoChunks = [];
+
+  $('#videoStartBtn').on('click', function () {
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+      $('#videoStatus').text('Video recording is not supported by this browser.');
+      return false;
+    }
+    navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(function (stream) {
+      videoStream = stream;
+      document.getElementById('videoPreview').srcObject = stream;
+      videoChunks = [];
+      try { videoRecorder = new MediaRecorder(stream); }
+      catch (e) { videoRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' }); }
+      videoRecorder.ondataavailable = function (e) { if (e.data && e.data.size) { videoChunks.push(e.data); } };
+      videoRecorder.onstop = function () {
+        videoMeter.stop();
+        var blob = new Blob(videoChunks, { type: videoRecorder.mimeType || 'video/webm' });
+        $('#videoStopBtn').hide(); $('#videoStartBtn').show();
+        $('#videoStatus').text('Recording finished. Whisper is transcribing in the original language and in English …');
+        /* placeholder in the grid right away: the local recording plays
+         * while the server transcribes and shortens; on completion the
+         * placeholder is upgraded to the processed video in place */
+        var ph = attAdd({
+          name: 'Video — being processed', blob: blob, kind: 'video',
+          mime: videoRecorder.mimeType || 'video/webm', processing: true
+        });
+        uploadRecording(blob, 'video', '#videoResult', function (res) {
+          ph.processing = false;
+          if (!res) {
+            ph.name = 'Video';
+            ph.pending = ['the recording could not be processed (transcription failed)'];
+          } else {
+            $('#videoStatus').text('Recording finished and saved in two versions. It is in the attachment grid — play it enlarged above the grid, with the transcript bound to the player.');
+            ph.name = res.original;
+            ph.versions = {
+              original: ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.original),
+              shortened: res.shortened ? ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.shortened) : null
+            };
+            ph.transcript = (res.segments && res.segments.length)
+              ? { language: res.language || '?', segments: res.segments } : null;
+            var blobUrl = ph.src;
+            ph.src = ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.original);
+            if (blobUrl) { URL.revokeObjectURL(blobUrl); }
+            ph.blob = null;
+          }
+          renderAttGrid();
+          if ($('#attDisplayArea').data('attId') === ph.id) { attDisplay(ph.id); }
+        });
+        if (videoStream) { videoStream.getTracks().forEach(function (t) { t.stop(); }); videoStream = null; }
+        document.getElementById('videoPreview').srcObject = null;
+      };
+      videoRecorder.start();
+      videoMeter.attach(stream);
+      $('#videoStartBtn').hide(); $('#videoStopBtn').show();
+      $('#videoStatus').text('Recording in an original fashion … The meter shows your volume; the video appears in the attachment grid as soon as you stop.');
+    }).catch(function () {
+      $('#videoStatus').text('Camera and microphone could not be accessed. Please allow both and try again.');
+    });
+    return false;
+  });
+
+  $('#videoStopBtn').on('click', function () {
+    if (videoRecorder && videoRecorder.state !== 'inactive') { videoRecorder.stop(); }
+    $('#videoStopBtn').hide(); $('#videoStartBtn').show();
+    $('#videoStatus').text('Recording finished.');
+    return false;
+  });
+
+  /* ---------- Attachment area: grid, display-area, color marks ----------
+   * attItems/attNextId are declared with the question-state persistence
+   * above (the draft revival runs before this point and fills them). */
+
+  /* Every audio/video element registers here; only one plays at a time and
+   * switching attachments pauses the previous one. */
+  var attLiveMedia = [];
+  var attOfficeZoom = 1;   /* current Collabora editor scale (1 = 100%) */
+  function attRegisterMedia(el) {
+    if (!el) { return; }
+    attLiveMedia.push(el);
+    if (attLiveMedia.length > 40) { attLiveMedia = attLiveMedia.slice(-20); }
+    $(el).on('play.attmedia', function () {
+      $.each(attLiveMedia, function (i, m) {
+        if (m !== el && !m.paused) { try { m.pause(); } catch (e) {} }
+      });
+    });
+  }
+  function attPauseAllMedia() {
+    $.each(attLiveMedia, function (i, m) {
+      if (m && !m.paused) { try { m.pause(); } catch (e) {} }
+    });
+  }
+
+  var attActiveCat = 'Main';
+  var attCats = {
+    Main:    { color: '#1a6fc4' },
+    Info:    { color: '#2e9e4f' },
+    Private: { color: '#7b3fb3' },
+    Garbish: { color: '#6b6b6b' },
+    Fun:     { color: '#f28c1b' },
+    Thanks:  { color: '#e3356f' }
+  };
+
+  /* Color chips below the attachments */
+  $.each(attCats, function (name, cat) {
+    var $chip = $('<button type="button" class="attChip"></button>')
+      .text(name).css('border-color', cat.color).data('cat', name);
+    $chip.on('click', function () {
+      attActiveCat = name;
+      $('#attColorRow .attChip').removeClass('attChipActive').css('background', '');
+      $chip.addClass('attChipActive').css('background', cat.color);
+      return false;
+    });
+    $('#attColorRow').append($chip);
+  });
+  $('#attColorRow .attChip').first().addClass('attChipActive')
+    .css('background', attCats[attActiveCat].color);
+
+  function attKindFor(mime, name) {
+    mime = (mime || '').toLowerCase();
+    if (mime.indexOf('audio/') === 0) { return 'audio'; }
+    if (mime.indexOf('video/') === 0) { return 'video'; }
+    if (mime.indexOf('image/') === 0) { return 'image'; }
+    if (/\.(mp3|wav|ogg|oga|m4a|flac|opus)$/.test(name)) { return 'audio'; }
+    if (/\.(mp4|webm|mov|mkv|avi)$/.test(name)) { return 'video'; }
+    if (/\.(png|jpe?g|gif|webp|bmp|svg)$/.test(name)) { return 'image'; }
+    return 'file';
+  }
+
+  /* Always-current thumbnail for a cloud document: served by
+   * officethumb.php with the document's current etag. `fresh` adds a
+   * cache-buster for the display area; the grid relies on ETag/304. */
+  function attCloudThumbUrl(item, fresh) {
+    var u = ATT_BASE + 'officethumb.php?token=' + encodeURIComponent(item.officeToken || '')
+      + (fresh ? '&t=' + Date.now() : '');
+    return u + attZoneSuffix(u);
+  }
+
+  /* Cloud thumbnails stay current: every 15 s (and on tab focus) the
+   * document's etag is probed with a cheap HEAD request; when it changed
+   * (edited in the office), grid and display thumbnail refresh at once. */
+  function attPollCloudThumbs() {
+    var polls = [], changed = [];
+    $.each(attItems, function (i, item) {
+      if (item.kind !== 'cloud' || !item.officeToken) { return; }
+      polls.push($.ajax({ type: 'HEAD', url: attCloudThumbUrl(item, false) })
+        .then(function (d, s, jq) {
+          var et = jq.getResponseHeader('ETag') || '';
+          if (item._thumbEtag !== undefined && item._thumbEtag !== et) { changed.push(item); }
+          item._thumbEtag = et;
+        }));
+    });
+    if (!polls.length) { return; }
+    $.when.apply($, polls).always(function () {
+      if (!changed.length) { return; }
+      renderAttGrid();
+      var openId = $('#attDisplayArea').data('attId');
+      $.each(changed, function (i, item) {
+        if (openId === item.id) {
+          $('#attDisplayArea .attCloudThumb').prop('src', attCloudThumbUrl(item, true));
+        }
+      });
+    });
+  }
+  setInterval(attPollCloudThumbs, 15000);
+  $(window).on('focus.attThumb', attPollCloudThumbs);
+  $(document).on('visibilitychange.attThumb', function () {
+    if (!document.hidden) { attPollCloudThumbs(); }
+  });
+
+  function attAdd(opts) {
+    var item = {
+      id: attNextId++,
+      name: opts.name || 'Attachment',
+      blob: opts.blob || null,
+      src: opts.src || null,      /* object URL, getrecording/serveupload URL or link */
+      text: opts.text || null,
+      mime: (opts.mime || '').toLowerCase(),
+      kind: opts.kind || attKindFor(opts.mime, opts.name || ''),
+      pages: opts.pages || null,  /* document: page thumbnails + OCR overlay lines */
+      thumb: opts.thumb || null,
+      pending: opts.pending || [],
+      nextcloud: opts.nextcloud || null,
+      note: opts.note || '',      /* annotation space */
+      stamps: opts.stamps || [],  /* picture toolbox stamps */
+      transcript: opts.transcript || null, /* { language, segments: [{from,to,text,textEn}] } */
+      versions: opts.versions || null,     /* { original, shortened } media URLs */
+      processing: !!opts.processing
+    };
+    if (item.blob && !item.src) { item.src = URL.createObjectURL(item.blob); }
+    attItems.push(item);
+    renderAttGrid();
+    attDisplay(item.id);
+    return item;
+  }
+
+  /* Uploads are processed right away on the server (abiword, PDF pages,
+   * rotation by text, OCR, translation). */
+  function attApplyProcessed(item, res) {
+    item.processing = false;
+    if (res && res.ok) {
+      item.kind = (res.kind === 'pdf' || res.kind === 'document') ? 'document' : res.kind;
+      if (item.kind === 'audio' || item.kind === 'video' || item.kind === 'image' || item.kind === 'other' || item.kind === 'document') {
+        item.src = ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(res.stored);
+      }
+      item.pages = (res.pages && res.pages.length) ? res.pages : null;
+      item.thumb = res.thumb ? ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(res.thumb) : null;
+      item.pending = res.pending || [];
+      item.nextcloud = res.nextcloud || null;
+      item.size = res.size || null;
+      /* superfile: html container — files dropped into it are not saved on preview */
+      item.superfile = !!res.superfile || (isHtmlItem(item) && /superfile/i.test(item.name || ''));
+      if (item.blob && item.src) { URL.revokeObjectURL(item.src); item.blob = null; }
+    } else {
+      item.pending = [(res && res.error) || 'processing failed'];
+    }
+    renderAttGrid();
+    if ($('#attDisplayArea').data('attId') === item.id) { attDisplay(item.id); }
+  }
+
+  function processUploadFile(file) {
+    if (!ATT_CAN_UPLOAD) { return; }
+    var item = attAdd({ name: file.name, blob: file, mime: file.type, processing: true });
+    var fd = new FormData();
+    fd.append('upload', file, file.name);
+    fd.append('name', file.name);
+    $.ajax({
+      type: 'POST',
+      url: ATT_BASE + 'processupload.php',
+      data: fd,
+      processData: false,
+      contentType: false,
+      dataType: 'json',
+      success: function (res) { attApplyProcessed(item, res); },
+      error: function () {
+        item.processing = false;
+        item.pending = ['processing failed (server error)'];
+        renderAttGrid();
+      }
+    });
+  }
+
+  /* Pasted text becomes a styled document: title, paragraphs, lists,
+   * converted to PDF on the server and shown in the document viewer with
+   * the translation overlay (original language and English). */
+  function processPasteText(text) {
+    var first = '';
+    $.each(text.split('\n'), function (i, l) {
+      l = $.trim(l);
+      if (l && !first) { first = l.slice(0, 48); return false; }
+    });
+    var item = attAdd({ name: first || 'Pasted text', kind: 'document', processing: true });
+    var fd = new FormData();
+    fd.append('pastetext', text);
+    fd.append('name', first || 'Pasted text');
+    $.ajax({
+      type: 'POST',
+      url: ATT_BASE + 'processupload.php',
+      data: fd,
+      processData: false,
+      contentType: false,
+      dataType: 'json',
+      success: function (res) { attApplyProcessed(item, res); },
+      error: function () {
+        item.processing = false;
+        item.pending = ['processing failed (server error)'];
+        renderAttGrid();
+      }
+    });
+  }
+
+  function attById(id) {
+    for (var i = 0; i < attItems.length; i++) { if (attItems[i].id === id) { return attItems[i]; } }
+    return null;
+  }
+
+  function renderAttGrid() {
+    var $grid = $('#attGrid').empty();
+    $.each(attItems, function (i, item) { $grid.append(attCell(item)); });
+    if (ATT_CAN_UPLOAD) { $grid.append(attTemplateCell()); }
+    /* every grid change is part of the remembered question state */
+    if (typeof wqDraftStore === 'function') { wqDraftStore(); }
+  }
+
+  /* Uploads are locked once the question left the writing process: the
+   * answer side hides the upload form (drop area, paste, file selector and
+   * the new-attachment cell) — the endpoints refuse anyway. */
+  function attHideUploadForm() {
+    $('#uploadDrop, .mediaPasteRow, #uploadSelectBtn').each(function () {
+      $(this).hide();
+    });
+    $('#uploadSelectBtn').parent('.mediaButtons').hide();
+    $('#uploadPaste').prop('disabled', true);
+    $('#mediaUploadPanel .mediaStatus').first()
+      .text('Attachments: the question was sent — the complex is read-only here. Click an attachment to show it enlarged above the grid.');
+  }
+  function attSetUploadPermission(allowed) {
+    ATT_CAN_UPLOAD = !!allowed;
+    var $status = $('#mediaUploadPanel .mediaStatus').first();
+    if (!ATT_CAN_UPLOAD) {
+      attHideUploadForm();
+    } else {
+      $('#uploadDrop').show();
+      $('.mediaPasteRow').show();
+      $('#uploadSelectBtn').parent('.mediaButtons').show();
+      $('#uploadPaste').prop('disabled', false);
+      if (attStatusOriginal) { $status.text(attStatusOriginal); }
+    }
+    renderAttGrid();
+  }
+  var attStatusOriginal = $('#mediaUploadPanel .mediaStatus').first().text();
+  /* the answer side starts read-only until the marker check says otherwise */
+  if (ATT_CONTEXT === 'answer') { attHideUploadForm(); }
+
+  /* The empty template cell at the end of the grid: Audio, Video, Create.
+   * Create replaces the button row with the app menu; an x closes it. */
+  function attTemplateCell() {
+    var $cell = $('<div class="attCell attTemplateCell"></div>');
+    var $title = $('<div class="attTemplateTitle"></div>').text('New attachment');
+    var $row = $('<div class="attTemplateRow"></div>');
+    var $menu = $('<div class="attTemplateRow attAppMenu" style="display:none"></div>');
+    var $audio = $('<button type="button" class="attTemplateBtn">Audio</button>');
+    var $video = $('<button type="button" class="attTemplateBtn">Video</button>');
+    var $create = $('<button type="button" class="attTemplateBtn">Create</button>');
+    $audio.on('click', function (e) { e.stopPropagation(); showPanel('mediaAudioPanel'); return false; });
+    $video.on('click', function (e) { e.stopPropagation(); showPanel('mediaVideoPanel'); return false; });
+    $create.on('click', function (e) {
+      e.stopPropagation();
+      $row.hide();
+      $menu.slideDown(150);
+      return false;
+    });
+    $.each({ Writer: 'writer', Calc: 'calc', Impress: 'impress', Draw: 'draw' }, function (label, app) {
+      var $b = $('<button type="button" class="attAppBtn"></button>').text(label);
+      $b.on('click', function (e) {
+        e.stopPropagation();
+        $menu.hide();
+        $row.show();
+        createOfficeDoc(app);
+        return false;
+      });
+      $menu.append($b);
+    });
+    var $close = $('<button type="button" class="attAppClose" title="Close the menu">×</button>');
+    $close.on('click', function (e) {
+      e.stopPropagation();
+      $menu.hide();
+      $row.show();
+      return false;
+    });
+    $menu.append($close);
+    $row.append($audio, $video, $create);
+    $cell.append($title, $row, $menu);
+    return $cell;
+  }
+
+  /* Create: a new office document in the question's Nextcloud folder,
+   * opened in Collabora; joins the grid as a cloud attachment. */
+  function createOfficeDoc(app) {
+    if (!ATT_CAN_UPLOAD) { return; }
+    var labels = { writer: 'Writer', calc: 'Calc', impress: 'Impress', draw: 'Draw' };
+    var icons = { writer: '📝', calc: '📊', impress: '🖥️', draw: '🖼️' };
+    var item = attAdd({
+      name: labels[app] + ' — creating …',
+      kind: 'cloud', app: app, processing: true
+    });
+    item.cloudIcon = icons[app];
+    renderAttGrid();
+    if ($('#attDisplayArea').data('attId') === item.id) { attDisplay(item.id); }
+    $.post(ATT_BASE + 'createoffice.php', { app: app }, null, 'json')
+      .done(function (res) {
+        item.processing = false;
+        if (res && res.ok) {
+          item.name = res.name;
+          item.nextcloud = res.nextcloud || null;
+      item.size = res.size || null;
+          item.pending = res.pending || [];
+          /* thumbnail from the Nextcloud public preview, if one was made */
+          item.thumb = res.thumb ? ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(res.thumb) : null;
+          /* local token, used to open the document with a display name */
+          item.officeToken = res.token || '';
+        } else {
+          item.pending = [(res && res.error) || 'creating failed'];
+        }
+        renderAttGrid();
+        if ($('#attDisplayArea').data('attId') === item.id) { attDisplay(item.id); }
+      })
+      .fail(function () {
+        item.processing = false;
+        item.pending = ['creating failed (server error)'];
+        renderAttGrid();
+      });
+  }
+
+  /* the template cell is there from the start, before any attachment */
+  renderAttGrid();
+
+  function attMark(item, $cell, $dot) {
+    item.cat = (item.cat === attActiveCat) ? null : attActiveCat;
+    if (item.cat) {
+      $cell.addClass('attMarked').css('border-color', attCats[item.cat].color);
+      $dot.addClass('attDotMarked').css('background', attCats[item.cat].color);
+    } else {
+      $cell.removeClass('attMarked').css('border-color', '');
+      $dot.removeClass('attDotMarked').css('background', '');
+    }
+    /* Keep the display-area header in sync when this one is shown. */
+    if ($('#attDisplayArea').data('attId') === item.id) { attDisplay(item.id); }
+  }
+
+  function attCell(item) {
+    var $cell = $('<div class="attCell" data-id="' + item.id + '"></div>');
+    var $body = $('<div class="attCellBody"></div>');
+    var $name = $('<div class="attCellName"></div>').text(item.name);
+    var $dot = $('<button type="button" class="attDot" title="Mark with the chosen color"></button>');
+    var $remove = $('<button type="button" class="attRemove" title="Remove attachment">×</button>');
+
+    if (item.kind === 'audio') {
+      $body.append(attMiniPlayer(item));
+    } else if (item.kind === 'video') {
+      if (item.src) {
+        var $v = $('<video class="attCellVideo" muted playsinline preload="metadata"></video>').prop('src', item.src);
+        attRegisterMedia($v[0]);
+        var $badge = $('<button type="button" class="attVideoBadge" title="Play here">▶</button>');
+        $badge.on('click', function (e) {
+          e.stopPropagation();
+          if ($v[0].paused) { $v[0].play(); $badge.text('❚❚'); } else { $v[0].pause(); $badge.text('▶'); }
+          return false;
+        });
+        $v.on('ended', function () { $badge.text('▶'); });
+        $body.append($v, $badge);
+      } else {
+        $body.append($('<div class="attCellIcon" style="font-size:40px">🎬</div>'));
+      }
+      if (item.processing) {
+        $body.append($('<div class="attProcBadge"></div>').text('whisper transcribing …'));
+      }
+    } else if (item.kind === 'document' && (item.thumb || (item.pages && item.pages.length))) {
+      var pageUrl = item.thumb || (ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(item.pages[0].urls.jpg));
+      $body.append($('<img class="attCellImage" alt="">').prop('src', pageUrl));
+    } else if (item.kind === 'cloud') {
+      /* office document created in the Nextcloud question folder:
+       * live thumbnail if one exists, otherwise the app icon */
+      if (item.officeToken) {
+        var $timg = $('<img class="attCellImage" alt="">')
+          .prop('src', attCloudThumbUrl(item, false));
+        if (item.thumb) { $timg.on('error', function () { $timg.prop('src', item.thumb); }); }
+        $body.append($timg);
+      } else if (item.thumb) {
+        $body.append($('<img class="attCellImage" alt="">').prop('src', item.thumb));
+      } else {
+        $body.append($('<div class="attCloudIcon"></div>').text(item.cloudIcon || '☁️'));
+      }
+    } else if (item.kind === 'image') {
+      $body.append($('<img class="attCellImage" alt="">').prop('src', item.src));
+    } else if (item.kind === 'text' || item.kind === 'link') {
+      $body.append($('<div class="attCellText"></div>').text(
+        item.kind === 'link' ? item.src : (item.text || '').slice(0, 120)));
+    } else {
+      $body.append('<div class="attCellIcon">📄</div>');
+    }
+
+    if (item.processing) {
+      $body.append('<div class="attProcessing">… processing on the server</div>');
+    } else if (item.pending && item.pending.length) {
+      /* details come as a description overlay in the display area */
+      $body.append($('<div class="attPendingNote" title="Click the attachment for details">⚠ info</div>'));
+    }
+
+    if (item.cat) {
+      $cell.addClass('attMarked').css('border-color', attCats[item.cat].color);
+      $dot.addClass('attDotMarked').css('background', attCats[item.cat].color);
+    }
+
+    $dot.on('click', function (e) { e.stopPropagation(); attMark(item, $cell, $dot); return false; });
+    $remove.on('click', function (e) {
+      e.stopPropagation();
+      if (item.blob && item.src) { URL.revokeObjectURL(item.src); }
+      attItems = $.grep(attItems, function (x) { return x.id !== item.id; });
+      if ($('#attDisplayArea').data('attId') === item.id) {
+        $('#attDisplayArea').empty()
+          .append('<div class="attDisplayEmpty">Choose an attachment below to show it here enlarged.</div>')
+          .removeData('attId');
+      }
+      renderAttGrid();
+      return false;
+    });
+    $cell.on('click', function () { attDisplay(item.id); });
+    $cell.append($remove, $body, $name, $dot);
+    return $cell;
+  }
+
+  /* Mini player for the DIN A grid cells */
+  function attMiniPlayer(item) {
+    var $p = $('<div class="attMini"></div>');
+    var $btn = $('<button type="button" class="attMiniPlay" title="Play">▶</button>');
+    var $time = $('<div class="attMiniTime">0:00</div>');
+    var $seek = $('<input type="range" class="attMiniSeek" min="0" max="1000" value="0">');
+    var audio = new Audio(item.src);
+    attRegisterMedia(audio);
+    $btn.on('click', function (e) {
+      e.stopPropagation();
+      if (audio.paused) { audio.play(); } else { audio.pause(); }
+      return false;
+    });
+    audio.addEventListener('play', function () { $btn.text('❚❚'); });
+    audio.addEventListener('pause', function () { $btn.text('▶'); });
+    audio.addEventListener('timeupdate', function () {
+      $time.text(fmtTime(audio.currentTime));
+      if (isFinite(audio.duration) && audio.duration > 0) {
+        $seek.val(Math.round(audio.currentTime / audio.duration * 1000));
+      }
+    });
+    audio.addEventListener('loadedmetadata', function () {
+      $time.text('0:00 / ' + fmtTime(audio.duration));
+    });
+    $seek.on('click', function (e) { e.stopPropagation(); });
+    $seek.on('input', function () {
+      if (isFinite(audio.duration)) { audio.currentTime = this.value / 1000 * audio.duration; }
+    });
+    var $vol = $('<input type="range" class="attMiniVol" min="0" max="100" title="Volume">')
+      .val(Math.round(playerVolume * 100));
+    audio.volume = playerVolume;
+    $vol.on('input', function () {
+      playerVolume = this.value / 100;
+      audio.volume = playerVolume;
+    });
+    $vol.on('click', function (e) { e.stopPropagation(); });
+    $p.append($btn, $time, $seek, $vol);
+    return $p;
+  }
+
+  /* Display-area above the grid: the chosen attachment, enlarged */
+
+  /* Friendly descriptions instead of raw server messages */
+  function attPendingDesc(item) {
+    var msgs = (item.pending || []).map(function (m) { return String(m); });
+    var out = [];
+    $.each(msgs, function (i, m) {
+      if (/nextcloud file id/i.test(m)) {
+        out.push('The attachment is stored here and fully usable. It is also in your Nextcloud question folder — only the direct Collabora link could not be read, so "Open in Nextcloud" opens the folder instead.');
+      } else if (/upload to nextcloud/i.test(m)) {
+        out.push('The attachment is stored here and fully usable. The copy into your Nextcloud question folder did not succeed, so it stays local for now.');
+      } else if (/credentials/i.test(m)) {
+        out.push('The attachment is stored here and fully usable. Nextcloud is currently not reachable with the stored access data, so nothing was copied there.');
+      } else if (/processing failed/i.test(m)) {
+        out.push('This attachment could not be processed automatically. It is kept as a plain file — you can still view or play it here.');
+      } else {
+        out.push(m);
+      }
+    });
+    return out;
+  }
+
+  /* The description overlay: a readable panel over the display area */
+  function attShowDescOverlay($area, texts) {
+    $area.find('.attDescOverlay').remove();
+    var $ov = $('<div class="attDescOverlay"></div>');
+    var $box = $('<div class="attDescBox"></div>');
+    $box.append($('<div class="attDescTitle"></div>').text('Please note'));
+    $.each(texts, function (i, t) { $box.append($('<div class="attDescLine"></div>').text(t)); });
+    var $ok = $('<button type="button" class="attDescOk"></button>').text('Understood');
+    $ok.on('click', function (e) { e.stopPropagation(); $ov.remove(); return false; });
+    $box.append($ok);
+    $ov.append($box);
+    $area.append($ov);
+  }
+
+  function attDisplay(id) {
+    var item = attById(id);
+    /* switching the shown attachment always stops the previous playback */
+    attPauseAllMedia();
+    var $area = $('#attDisplayArea').empty().data('attId', item ? id : null);
+    var $tb = $('#attToolboxRow').empty().hide();
+    var $anno = $('#attAnnoBox');
+    if (!item) {
+      $area.append('<div class="attDisplayEmpty">Choose an attachment below to show it here enlarged.</div>');
+      $anno.hide();
+      return;
+    }
+    var catText = item.cat ? ' — marked: ' + item.cat : '';
+    $area.append($('<div class="attDisplayHead"></div>').text(item.name + catText));
+
+    if (item.kind === 'document' && item.pages && item.pages.length) {
+      renderDocViewer($area, item);
+    } else if (item.kind === 'audio' || item.kind === 'video') {
+      /* custom player (speeds, version switch) with the transcript bound to it */
+      $area.append(attMediaPlayer(item));
+    } else if (item.kind === 'image') {
+      var $picBox = $('<div class="attPicBox"></div>');
+      $picBox.append($('<img class="attDisplayImage" alt="">').prop('src', item.src));
+      $.each(item.stamps, function (i, st) {
+        if ((st.page || 0) !== 0) { return; }
+        var $st = $('<div class="attStamp"></div>').text(st.glyph)
+          .css({ left: st.x + '%', top: st.y + '%', color: st.color })
+          .attr('title', 'Click to remove');
+        $st.on('click', function (e) {
+          e.stopPropagation();
+          item.stamps.splice(i, 1);
+          attDisplay(item.id);
+          return false;
+        });
+        $picBox.append($st);
+      });
+      $area.append($picBox);
+    } else if (item.kind === 'text') {
+      $area.append($('<div class="attDisplayText"></div>').text(item.text || ''));
+    } else if (item.kind === 'link') {
+      $area.append($('<div class="attDisplayText"></div>').append(
+        $('<a></a>').attr('href', item.src).attr('target', '_blank').text(item.src)));
+    } else if (item.kind === 'cloud') {
+      /* Collabora document: thumbnail, then open it right here —
+       * directly in Collabora with an optional display name */
+      var $cloud = $('<div class="attCloudView"></div>');
+      if (item.officeToken || item.thumb) {
+        var $cthumb = $('<img class="attCloudThumb" alt="">')
+          .prop('src', item.officeToken ? attCloudThumbUrl(item, true) : item.thumb);
+        if (item.officeToken && item.thumb) {
+          $cthumb.on('error', function () { $cthumb.prop('src', item.thumb); });
+        }
+        $cloud.append($cthumb);
+      } else {
+        $cloud.append($('<div class="attCloudIcon" style="font-size:56px"></div>').text(item.cloudIcon || '☁️'));
+      }
+      if (item.nextcloud) {
+        var $btnRow = $('<div class="pRow attCloudBtns"></div>');
+        $btnRow.append($('<button type="button" class="attCloudOpen attCloudOpenBig" title="Open the office document here with Collabora">Open here</button>')
+          .on('click', function () {
+            var $btn = $(this).prop('disabled', true).text('Opening …');
+            $.post(ATT_BASE + 'officeopen.php', {
+              token: item.officeToken || ''
+            }, null, 'json')
+              .done(function (res) {
+                if (res && res.ok && res.coolUrl) {
+                  $cloud.empty();
+                  /* Zoom bar + scaled wrapper: CSS3 transform shrinks the
+                   * Collabora UI until it fits the display area */
+                  var $zOut = $('<span class="attZoomVal"></span>');
+                  var $wrap = $('<div class="attOfficeWrap"></div>');
+                  var $scaler = $('<div class="attOfficeScaler"></div>');
+                  var frameName = 'collabora-frame-' + item.id;
+                  var $frame = $('<iframe class="attOfficeFrame" allow="clipboard-read; clipboard-write; fullscreen">')
+                    .prop('name', frameName);
+                  $scaler.append($frame);
+                  $wrap.append($scaler);
+
+                  var applyZoom = function () {
+                    var w = $wrap.width() || 800, h = $wrap.height() || 500;
+                    $scaler.css({
+                      width: (w / attOfficeZoom) + 'px',
+                      height: (h / attOfficeZoom) + 'px',
+                      transform: 'scale(' + attOfficeZoom + ')'
+                    });
+                    $zOut.text(Math.round(attOfficeZoom * 100) + '%');
+                  };
+                  var fitZoom = function () {
+                    /* shrink until the Collabora UI (~1000×640 reference)
+                     * fits into the wrapper */
+                    var w = $wrap.width() || 800, h = $wrap.height() || 500;
+                    attOfficeZoom = Math.max(0.4, Math.min(1, w / 1000, h / 640));
+                    applyZoom();
+                  };
+                  var $bar = $('<div class="attOfficeBar"></div>').append(
+                    $('<button type="button" class="attZoomBtn" title="Zoom out">−</button>').on('click', function () {
+                      attOfficeZoom = Math.max(0.4, Math.round(attOfficeZoom * 10 - 1) / 10);
+                      applyZoom();
+                      return false;
+                    }),
+                    $zOut,
+                    $('<button type="button" class="attZoomBtn" title="Zoom in">+</button>').on('click', function () {
+                      attOfficeZoom = Math.min(1.5, Math.round(attOfficeZoom * 10 + 1) / 10);
+                      applyZoom();
+                      return false;
+                    }),
+                    $('<button type="button" class="attZoomBtn" title="Shrink the editor until it fits">Fit</button>').on('click', function () {
+                      fitZoom();
+                      return false;
+                    }),
+                    $('<button type="button" class="attZoomBtn attZoomFull" title="Fullscreen">⛶</button>').on('click', function () {
+                      if (document.fullscreenElement) { document.exitFullscreen(); }
+                      else if ($wrap[0].requestFullscreen) { $wrap[0].requestFullscreen(); }
+                      return false;
+                    }));
+
+                  $cloud.append($('<div class="attOfficeHint"></div>').html(
+                    (res.name ? 'You are in as “' + $('<span>').text(res.name).html() + '”. ' : '') +
+                    'Use the zoom buttons if the editor does not fit — “Fit” sizes it automatically.'));
+                  $cloud.append($bar, $wrap);
+
+                  $(window).off('resize.attZoom').on('resize.attZoom', applyZoom);
+                  $(document).off('fullscreenchange.attZoom').on('fullscreenchange.attZoom', applyZoom);
+
+                  /* size the frame first, then POST the token into it */
+                  fitZoom();
+                  var $form = $('<form method="POST" style="display:none">')
+                    .attr('action', res.coolUrl)
+                    .attr('target', frameName);
+                  $form.append($('<input type="hidden" name="access_token">').val(res.accessToken || ''));
+                  $form.append($('<input type="hidden" name="access_token_ttl">').val(res.accessTokenTtl || 0));
+                  $cloud.append($form);
+                  $form.trigger('submit');
+
+                  /* Collabora postMessage handshake: announce the host so
+                   * the editor starts processing commands, then hide the
+                   * sidebar as soon as the editor UI reports in — so it
+                   * loads without the sidebar at startup */
+                  var officeWin = $frame[0].contentWindow;
+                  var officeMsg = function (id) {
+                    try {
+                      officeWin.postMessage(JSON.stringify({ MessageId: id }), window.location.origin);
+                    } catch (e) {}
+                  };
+                  var officeSawEditor = false;
+                  $(window).off('message.attOffice').on('message.attOffice', function (ev) {
+                    var e2 = ev.originalEvent;
+                    if (!officeWin || officeSawEditor || e2.source !== officeWin) { return; }
+                    officeSawEditor = true;
+                    officeMsg('Hide_Sidebar');
+                    /* once more in case the sidebar finishes initializing late */
+                    setTimeout(function () { if (officeWin) { officeMsg('Hide_Sidebar'); } }, 800);
+                  });
+                  [300, 900, 1800].forEach(function (ms) {
+                    setTimeout(function () {
+                      if (officeWin && !officeSawEditor) { officeMsg('Host_PostmessageReady'); }
+                    }, ms);
+                  });
+                  /* fallback if the editor never sends a parent message */
+                  setTimeout(function () {
+                    if (officeWin && !officeSawEditor) {
+                      officeMsg('Host_PostmessageReady');
+                      officeMsg('Hide_Sidebar');
+                    }
+                  }, 4000);
+                } else {
+                  $btn.prop('disabled', false).text('Open here');
+                  item.pending = [(res && res.error) || 'opening failed'];
+                  attShowDescOverlay($area, attPendingDesc(item));
+                }
+              })
+              .fail(function () {
+                $btn.prop('disabled', false).text('Open here');
+                attShowDescOverlay($area, ['The office document could not be opened (server error). Please try again.']);
+              });
+            return false;
+          }));
+        $cloud.append($btnRow);
+      } else if (item.processing) {
+        $cloud.append($('<div class="attDisplayText"></div>').text('The document is being created …'));
+      }
+      $area.append($cloud);
+    } else if (item.kind === 'document') {
+      /* pages failed, but the functions stay available: translation (as
+       * soon as text exists) and open in the office app */
+      var $bar2 = $('<div class="attPageBar"></div>');
+      var $tbtn2 = $('<button type="button" class="attOverlayBtn"></button>').text('Text: off');
+      $tbtn2.on('click', function () {
+        attShowDescOverlay($area, ['This document has no recognized text yet, so there is nothing to show or translate. It was probably not readable as text (scanned without OCR, or an unsupported format).']);
+        return false;
+      });
+      $bar2.append($tbtn2);
+      if (item.nextcloud) {
+        $bar2.append($('<a class="attNcBtn" target="_blank" rel="noopener"></a>')
+          .attr('href', item.nextcloud).text('Open in Nextcloud'));
+      }
+      $area.append($bar2,
+        $('<div class="attDisplayText"></div>').text('The document could not be prepared as pages.'));
+    } else if (isHtmlItem(item)) {
+      /* uploaded .html: NOT loaded automatically — a placeholder with a
+       * full-width "pull html" lever asks for confirmation first; only
+       * pulling the lever loads the sandboxed frame */
+      attHtmlPlaceholder(item);
+    } else {
+      $area.append('<div class="attCellIcon" style="font-size:44px">📄</div>',
+        $('<div class="attDisplayText"></div>').text(item.mime || 'file'));
+    }
+
+    /* Description overlay for pending notes, instead of raw messages */
+    if (item.pending && item.pending.length) {
+      attShowDescOverlay($area, attPendingDesc(item));
+    }
+
+    /* Toolbox below pictures and document pages: three arrows, three
+     * circles, three question-marks — drag them onto the picture */
+    if ((item.kind === 'image' && item.src) || (item.kind === 'document' && item.pages && item.pages.length)) {
+      buildAttToolbox($tb, item);
+      $tb.show();
+    }
+
+    /* Annotation space below every attachment */
+    $('#attAnnoText').val(item.note || '');
+    $anno.show();
+  }
+
+  /* Document viewer: page thumbnails (pagination), page image and the OCR
+   * text as an overlay in the original language and in English. */
+  function renderDocViewer($area, item) {
+    /* page and overlay mode survive re-renders (e.g. after stamp drop) */
+    var state = { page: item._curPage || 0, overlay: item._overlayMode || 0 };
+    var $bar = $('<div class="attPageBar"></div>');
+    var $overlayBtn = $('<button type="button" class="attOverlayBtn"></button>');
+    $overlayBtn.on('click', function () {
+      state.overlay = (state.overlay + 1) % 3;
+      item._overlayMode = state.overlay;
+      renderPage();
+      return false;
+    });
+    $bar.append($overlayBtn);
+    /* OCR text is mouse-selectable on the page; this button copies it */
+    var $copyBtn = $('<button type="button" class="attOverlayBtn attCopySel" disabled title="Copy the selected text from the page">Copy</button>');
+    $copyBtn.on('click', function () {
+      var txt = (window.getSelection ? String(window.getSelection()) : '').trim();
+      if (!txt) { return false; }
+      var done = function () {
+        $copyBtn.text('Copied ✓').prop('disabled', true);
+        setTimeout(function () { $copyBtn.text('Copy').prop('disabled', true); }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done, function () { done(); });
+      } else {
+        var $ta = $('<textarea>').val(txt).css({ position: 'fixed', opacity: 0 }).appendTo('body');
+        $ta[0].select();
+        try { document.execCommand('copy'); } catch (e) {}
+        $ta.remove();
+        done();
+      }
+      return false;
+    });
+    $bar.append($copyBtn);
+    $area.append($bar);
+
+    var $view = $('<div class="attPageView"></div>');
+    $area.append($view);
+
+    var $pager = $('<div class="attPager"></div>');
+    $.each(item.pages, function (i, p) {
+      var $t = $('<button type="button" class="attPageThumb"></button>')
+        .append($('<img alt="page ' + p.n + '">').prop('src', ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(p.urls.jpg)))
+        .append($('<span class="attPageNum"></span>').text(p.n));
+      $t.on('click', function () { state.page = i; renderPage(); return false; });
+      $pager.append($t);
+    });
+    $area.append($pager);
+
+    /* track the mouse selection on the page: the Copy button is enabled
+     * only while a non-empty selection sits inside the page box */
+    var $curBox = null;
+    $(document).off('mouseup.attSel').on('mouseup.attSel', function () {
+      var sel = window.getSelection ? window.getSelection() : null;
+      var txt = sel ? String(sel).trim() : '';
+      var inBox = !!(sel && sel.anchorNode && $curBox && $curBox[0] &&
+        ($curBox[0] === sel.anchorNode || $curBox[0].contains(sel.anchorNode)));
+      if (txt && inBox) {
+        $copyBtn.prop('disabled', false)
+          .text('Copy (' + (txt.length > 60 ? txt.length + ' chars' : txt.split(/\s+/).length + ' words') + ')');
+      } else if (!$copyBtn.text().match(/Copied/)) {
+        $copyBtn.prop('disabled', true).text('Copy');
+      }
+    });
+
+    function renderPage() {
+      var p = item.pages[state.page];
+      $view.empty();
+      item._curPage = state.page;
+      $overlayBtn.text(['Text: off', 'Text: original', 'Text: English'][state.overlay]);
+      $copyBtn.prop('disabled', true).text('Copy');
+      if (window.getSelection) { window.getSelection().removeAllRanges(); }
+      var jpgUrl = state.overlay === 0 ? p.urls.jpg : (p.urls.ocrJpg || p.urls.jpg);
+      var $img = $('<img class="attPageImg" alt="">').prop('src', ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(jpgUrl));
+      var $box = $('<div class="attPageBox attPicBox"></div>').append($img);
+      $curBox = $box;
+      $view.append($box);
+
+      /* stamps on this page */
+      $.each(item.stamps, function (i, st) {
+        if ((st.page || 0) !== state.page) { return; }
+        var $st = $('<div class="attStamp"></div>').text(st.glyph)
+          .css({ left: st.x + '%', top: st.y + '%', color: st.color })
+          .attr('title', 'Click to remove');
+        $st.on('click', function (e) {
+          e.stopPropagation();
+          item.stamps.splice(i, 1);
+          attDisplay(item.id);
+          return false;
+        });
+        $box.append($st);
+      });
+
+      if (state.overlay > 0 && p.lines && p.lines.length) {
+        $img.on('load', function () {
+          /* line height is a % of the page height; font size from the
+           * displayed width and the known natural size — independent of
+           * the layout moment */
+          var dispW = $img.width() || p.width || 827;
+          var scale = dispW / (p.width || dispW);
+          $.each(p.lines, function (i, line) {
+            /* in English mode fall back to the original text */
+            var text = state.overlay === 2 ? (line.textEn || line.text) : line.text;
+            if (!text) { return; }
+            var $ln = $('<div class="attOcrLine"></div>')
+              .css({ left: line.x + '%', top: line.y + '%', width: line.w + '%', height: line.h + '%' })
+              .text(text);
+            $ln.css('font-size', Math.max(5, line.h / 100 * p.height * scale * 0.85) + 'px');
+            $box.append($ln);
+          });
+        });
+      }
+      $pager.find('.attPageThumb').removeClass('pActive').eq(state.page).addClass('pActive');
+    }
+    renderPage();
+  }
+
+  /* Picture toolbox: stamps are dragged from below the picture onto it.
+   * A stamp lands in the chosen category color; click removes it. */
+  var ATT_STAMPS = [
+    { type: 'arrows', label: 'Three arrows', glyph: '➜' },
+    { type: 'circles', label: 'Three circles', glyph: '◯' },
+    { type: 'questions', label: 'Three question-marks', glyph: '❓' }
+  ];
+  var ATT_STAMP_MAX = 3; /* max stamps of one type per attachment */
+  function attStampCount(item, type) {
+    var n = 0;
+    $.each(item.stamps || [], function (i, s) { if (s.type === type) { n++; } });
+    return n;
+  }
+  function buildAttToolbox($tb, item) {
+    $tb.empty().append('<span class="attToolLabel">Toolbox — drag onto the picture (max 3 of each; click a placed stamp to remove and reuse):</span>');
+    $.each(ATT_STAMPS, function (i, stamp) {
+      var used = attStampCount(item, stamp.type);
+      var full = used >= ATT_STAMP_MAX;
+      var $tool = $('<button type="button" class="attTool"></button>')
+        .text(stamp.glyph)
+        .attr('title', stamp.label + ' (' + used + '/' + ATT_STAMP_MAX + ' placed'
+          + (full ? ' — full: click a placed stamp on the picture to remove one' : '') + ')');
+      if (full) { $tool.addClass('attToolMax').prop('disabled', true); }
+      $tool.on('mousedown', function (e) {
+        e.preventDefault();
+        if (attStampCount(item, stamp.type) >= ATT_STAMP_MAX) { return false; }
+        startStampDrag(stamp, item);
+        return false;
+      });
+      $tb.append($tool);
+    });
+  }
+  function startStampDrag(stamp, item) {
+    var $ghost = $('<div class="attStampGhost"></div>').text(stamp.glyph).appendTo('body');
+    /* the ghost sits centred on the pointer — exactly where the stamp lands;
+     * position:fixed needs viewport coordinates (clientX/clientY) */
+    $ghost.css({ left: 0, top: 0 });
+    function move(e) { $ghost.css({ left: e.clientX, top: e.clientY }); }
+    function up(e) {
+      $(document).off('mousemove', move).off('mouseup', up);
+      $ghost.remove();
+      var $box = $('#attDisplayArea .attPicBox');
+      if (!$box.length) { return; }
+      var off = $box.offset();
+      var x = (e.pageX - off.left) / $box.width() * 100;
+      var y = (e.pageY - off.top) / $box.height() * 100;
+      if (x < 0 || x > 100 || y < 0 || y > 100) { return; }
+      if (attStampCount(item, stamp.type) >= ATT_STAMP_MAX) { return; }
+      item.stamps.push({
+        type: stamp.type, glyph: stamp.glyph,
+        x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10,
+        color: attCats[attActiveCat].color,
+        page: item._curPage || 0   /* document pages; 0 for plain pictures */
+      });
+      attDisplay(item.id);
+    }
+    $(document).on('mousemove', move).on('mouseup', up);
+  }
+
+  /* Annotation space: saved on the attachment while typing */
+  $('#attAnnoText').on('input', function () {
+    var id = $('#attDisplayArea').data('attId');
+    var item = id === null ? null : attById(id);
+    if (item) { item.note = this.value; }
+    if (typeof wqDraftStore === 'function') { wqDraftStore(); }
+  });
+
+  /* Custom media player for the display area — audio and video — with the
+   * prominent speed settings up to 3×, the Original⇄Shortened switch and
+   * the transcript of this file bound underneath (click a line to seek). */
+  function attMediaPlayer(item) {
+    var $wrap = $('<div class="attMediaWrap"></div>');
+    var versions = {};
+    if (item.versions && item.versions.original) {
+      versions.original = item.versions.original;
+      if (item.versions.shortened) { versions.shortened = item.versions.shortened; }
+    } else if (item.src) {
+      versions.original = item.src;
+    }
+    var current = versions.shortened ? 'shortened' : 'original';
+
+    var isVideo = item.kind === 'video';
+    var $media = isVideo
+      ? $('<video class="attMediaEl attMediaVideo" playsinline preload="metadata"></video>')
+      : $('<audio class="attMediaEl" preload="metadata"></audio>');
+    var media = $media[0];
+    attRegisterMedia(media);
+
+    var $seek = $('<input type="range" class="pSeek" min="0" max="1000" value="0">');
+    var $time = $('<span class="pTime">0:00 / 0:00</span>');
+    var $play = $('<button type="button" class="pPlay attBigPlay">▶</button>');
+    var $versionRow = $('<div class="pRow"></div>');
+    var $speedRow = $('<div class="pRow pSpeedRow"><span class="pSpeedLabel">Speed:</span></div>');
+
+    $.each(versions, function (name) {
+      var $b = $('<button type="button" class="pVersion"></button>').text(name === 'original'
+        ? 'Original' : 'Shortened (no pauses)');
+      $b.on('click', function () {
+        if (current === name) { return false; }
+        var wasPlaying = !media.paused;
+        var t = media.currentTime;
+        current = name;
+        media.src = versions[name];
+        media.load();
+        media.currentTime = t;
+        if (wasPlaying) { media.play(); }
+        $versionRow.find('.pVersion').removeClass('pActive');
+        $b.addClass('pActive');
+        return false;
+      });
+      $versionRow.append($b);
+    });
+
+    $.each(SPEEDS, function (i, s) {
+      var $b = $('<button type="button" class="pSpeed"></button>').text(s + '×');
+      $b.on('click', function () {
+        media.playbackRate = s;
+        $speedRow.find('.pSpeed').removeClass('pActive');
+        $b.addClass('pActive');
+        return false;
+      });
+      if (s === 1) { $b.addClass('pActive'); }
+      $speedRow.append($b);
+    });
+
+    $play.on('click', function () {
+      if (media.paused) { media.play(); } else { media.pause(); }
+      return false;
+    });
+    $media.on('play', function () { $play.text('❚❚'); });
+    $media.on('pause ended', function () { $play.text('▶'); });
+    $media.on('loadedmetadata', function () {
+      $time.text(fmtTime(media.currentTime) + ' / ' + fmtTime(media.duration));
+    });
+    var seeking = false;
+    $media.on('timeupdate', function () {
+      $time.text(fmtTime(media.currentTime) + ' / ' + fmtTime(media.duration));
+      if (!seeking && isFinite(media.duration) && media.duration > 0) {
+        $seek.val(Math.round(media.currentTime / media.duration * 1000));
+      }
+    });
+    $seek.on('input', function () {
+      seeking = true;
+      if (isFinite(media.duration)) { media.currentTime = this.value / 1000 * media.duration; }
+    });
+    $seek.on('change', function () { seeking = false; });
+
+    var $box = $('<div class="attMediaBox"></div>');
+    $box.append($('<div class="pRow attBigName"></div>').text(item.name));
+    if (isVideo) { $box.append($('<div class="attVideoFrame"></div>').append($media)); }
+    else { $box.append($media); }
+    $box.append($seek,
+      $('<div class="pRow pControls"></div>').append($play, $time, makeVolumeControl(media), $speedRow));
+    if (versions.shortened) { $box.append($versionRow); }
+    $wrap.append($box);
+
+    /* transcript of this file, bound to the player */
+    if (item.transcript && item.transcript.segments && item.transcript.segments.length) {
+      $wrap.append(buildAttTranscript(item, media));
+    }
+    if (isVideo) { $media.prop('src', versions[current]); }
+    else { media.src = versions[current]; }
+    return $wrap;
+  }
+
+  /* One transcript area for the current file — recorded just now or chosen
+   * from the grid: portions in the original language and in English, each
+   * clickable to jump to that moment in the player. */
+  function buildAttTranscript(item, media) {
+    var tr = item.transcript;
+    var $box = $('<div class="attTranscript"></div>');
+    var showEnglish = false;
+    var lang = tr.language || '?';
+
+    var $body = $('<div class="tBody attTranscriptBody"></div>');
+    var $rows = [];
+    $.each(tr.segments, function (i, seg) {
+      var $row = $('<div class="tRow attTranscriptRow"></div>');
+      /* timecode: click seeks the player */
+      $row.append($('<span class="tTime"></span>').text(formatSeconds(seg.from)));
+      /* text portion: click pastes it into the question textarea */
+      var $text = $('<span class="tText"></span>')
+        .attr('title', 'Click to paste this portion into the question field');
+      $text.on('click', function (e) {
+        e.stopPropagation();
+        attPasteToQuestion(String($(this).text() || '').trim());
+        $text.addClass('tPasted');
+        setTimeout(function () { $text.removeClass('tPasted'); }, 900);
+        return false;
+      });
+      $row.append($text);
+      $row.on('click', function () {
+        if (media && isFinite(seg.from)) {
+          media.currentTime = seg.from;
+          if (media.paused) { media.play(); }
+        }
+        return false;
+      });
+      $row.data('seg', seg);
+      $rows.push($row);
+      $body.append($row);
+    });
+
+    function render() {
+      $.each($rows, function (i, $row) {
+        var seg = $row.data('seg');
+        $row.find('.tText').text(showEnglish ? (seg.textEn || seg.text) : seg.text);
+      });
+      $('.tLangLabel', $box).text(showEnglish ? 'Transcript (English translation)' : 'Transcript (' + lang + ')');
+      $('.tSwitch', $box).text(showEnglish ? 'Original' : 'English');
+    }
+    var $switch = $('<button type="button" class="tSwitch"></button>');
+    $switch.on('click', function () { showEnglish = !showEnglish; render(); return false; });
+
+    /* follow the playback: highlight the current portion */
+    if (media) {
+      $(media).on('timeupdate.attt', function () {
+        var t = media.currentTime, active = -1;
+        $.each(tr.segments, function (i, seg) { if (t >= seg.from - 0.15) { active = i; } });
+        $.each($rows, function (i, $row) { $row.toggleClass('tActive', i === active); });
+      });
+    }
+
+    $box.append(
+      $('<div class="tHead"></div>').append(
+        $('<span class="tLangLabel"></span>'),
+        $('<span class="tHint">click a text portion to paste it into the question field</span>'),
+        $switch),
+      $body
+    );
+    render();
+    return $box;
+  }
+
+  /* Input paths: drop, paste, file selector — uploads go to processing */
+  /* ---------- pull html: uploaded .html files in a secure frame ---------- */
+  function isHtmlItem(item) {
+    var n = (item.name || '').toLowerCase();
+    var m = (item.mime || '').toLowerCase();
+    return m === 'text/html' || m === 'application/xhtml+xml' || /\.x?html?$/.test(n);
+  }
+  function attFmtSize(bytes) {
+    var b = Number(bytes) || 0;
+    if (b >= 1048576) { return (Math.round(b / 1048576 * 10) / 10) + ' MB'; }
+    if (b >= 1024) { return (Math.round(b / 1024 * 10) / 10) + ' KB'; }
+    return b + ' B';
+  }
+  /* confirmation placeholder: the .html file is not loaded on its own —
+   * a small info line (name, size) and a full-width "pull html" lever;
+   * pulling it loads the sandboxed frame */
+  function attHtmlPlaceholder(item) {
+    var $area = $('#attDisplayArea');
+    var count = $.grep(attItems, isHtmlItem).length;
+    /* the pull-html confirmation lives entirely in the display area now:
+     * info line, command field ("pull html" + Enter or OK) and the
+     * full-width swipe lever — all three load this file into the frame */
+    function pullThis() { attHtmlFrame(item, count > 1); }
+    var $win = $('<div class="pullHtmlWin attHtmlConfirmWin"></div>');
+    var $info = $('<div class="pullHtmlWinInfo"></div>')
+      .append($('<span class="attHtmlName"></span>').text(item.name),
+        $('<span class="attHtmlSec"></span>')
+          .text((item.size ? attFmtSize(item.size) + ' · ' : '') + '🔒 isolated after pull'));
+    var $cmd = $('<input type="text" class="pullHtmlCmd" placeholder=\'type "pull html" here and press Enter — or swipe the lever below\'>');
+    var $ok = $('<button type="button" class="pullHtmlOk">OK</button>');
+    var cmdGo = function () {
+      if (/^\s*pull\s+html\s*$/i.test($cmd.val() || '')) {
+        $cmd.val('');
+        pullThis();
+      } else {
+        $area.empty().data('attId', null)
+          .append($('<div class="attDisplayText"></div>')
+            .text('Unknown command — type "pull html" or pull the lever\'s knob to the right to load this file into the secure frame.'));
+      }
+    };
+    $cmd.on('keydown', function (e) {
+      if (e.key !== 'Enter') { return; }
+      e.preventDefault();
+      cmdGo();
+      return false;
+    });
+    $ok.on('click', function () { cmdGo(); return false; });
+    var $lever = $('<div class="pullLever pullHtmlWinLever" title="Grab the duck on the left and drag it into the pond on the right — the .html file loads the moment the duck reaches the water"></div>');
+    var $track = $('<span class="pullLeverTrack"></span>');
+    /* pond: line-drawn waves at the right end */
+    $track.append($('<span class="pullLeverPond"></span>')
+      .html('<svg viewBox="0 0 48 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g fill="none" stroke="#2a6f97" stroke-width="2.2" stroke-linecap="round"><path d="M4 20 Q10 14 16 20 T28 20 T40 20"/><path d="M10 26 Q15 22 20 26 T32 26 T44 26"/></g></svg>'));
+    /* the duck: line-drawn pictogram, draggable */
+    $track.append($('<span class="pullLeverKnob"></span>')
+      .html('<svg viewBox="0 0 44 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g stroke="#6b5416" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M8 15 Q3 16 2 13 Q6 11 10 12 Q12 6 20 5 Q28 4 30 11 L30 13 Q35 11 40 13 Q37 17 31 17 Q30 25 20 26 Q11 27 9 20 Q8 17 8 15 Z" fill="#fff8e0"/><circle cx="25" cy="10" r="1.4" fill="#6b5416" stroke="none"/></g></svg>'));
+    $lever.append($track,
+      $('<span class="pullLeverLabel"></span>').text('pull html'));
+    attMakeSwipeLever($lever, pullThis);
+    $win.append($info,
+      $('<div class="pullHtmlWinTop"></div>').append($cmd, $ok),
+      $lever);
+    var $phBits = [$win,
+      $('<div class="attDisplayText"></div>')
+        .text('This .html file is not loaded automatically. Type "pull html" + Enter (or OK), or grab the duck on the left and drag it into the pond on the right — it loads into the isolated frame the moment the duck reaches the water. Its own scripts run, but it has no access to this page, your cookies or storage.')];
+    if (attIsSuperfile(item)) { $phBits.push(attSuperLegend()); }
+    $area.empty().data('attId', item.id).append($phBits);
+    $('#attAnnoText').val(item.note || '');
+    $('#attAnno').show();
+  }
+  /* superfiles: uploaded .html containers — what is dropped into them
+   * will not be saved on preview, hence the legend in the display area */
+  function attIsSuperfile(item) {
+    return !!item && (item.superfile === true
+      || (isHtmlItem(item) && /superfile/i.test(item.name || '')));
+  }
+  function attSuperLegend() {
+    return $('<div class="attSuperLegend"></div>')
+      .html('<span class="attSuperBadge">Superfile</span> Files dropped into superfiles will not be saved on preview.');
+  }
+  function attHtmlFrame(item, withBack) {
+    var $area = $('#attDisplayArea');
+    var $bar = $('<div class="attPageBar"></div>');
+    if (withBack) {
+      $bar.append($('<button type="button" class="attOverlayBtn"></button>').text('← all .html files')
+        .on('click', function () { attPullHtml(); return false; }));
+    }
+    $bar.append($('<span class="attHtmlName"></span>').text(item.name),
+      $('<span class="attHtmlSec">🔒 isolated · own scripts only</span>'));
+    if (attIsSuperfile(item)) { $bar.append($('<span class="attSuperBadge">Superfile</span>')); }
+    var $frameBits = [$bar,
+      $('<iframe class="attHtmlFrame" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>')
+        .prop('src', item.src || '')];
+    if (attIsSuperfile(item)) { $frameBits.push(attSuperLegend()); }
+    $area.empty().data('attId', item.id).append($frameBits);
+    $('#attAnnoText').val(item.note || '');
+    $('#attAnno').show();
+  }
+  function attPullHtml() {
+    var items = $.grep(attItems, isHtmlItem);
+    var $area = $('#attDisplayArea');
+    if (!items.length) {
+      $area.empty().data('attId', null);
+      $area.append($('<div class="attDisplayText"></div>')
+        .text('No uploaded .html files in this question yet — drop or select one above, then choose it in the attachment grid.'));
+      return;
+    }
+    if (items.length === 1) { attHtmlFrame(items[0], false); return; }
+    var $wrap = $('<div class="attHtmlList"></div>')
+      .append($('<div class="attDisplayText"></div>')
+        .text(items.length + ' uploaded .html files — click one to show it in the secure frame:'));
+    $.each(items, function (i, it) {
+      $wrap.append($('<button type="button" class="attHtmlPick"></button>').text(it.name)
+        .on('click', function () { attHtmlFrame(it, true); return false; }));
+    });
+    $area.empty().data('attId', null).append($wrap);
+  }
+  /* The pull lever is a little canvas: grab the duck on the left and drag
+   * it to the pond on the right — the moment the duck reaches the water
+   * the loading is confirmed instantly, no release needed. A plain click
+   * does nothing. Pointer, mouse AND touch are all bound; whichever
+   * family starts the drag owns it, so every browser moves the duck. */
+  var attSwipeSeq = 0;
+  function attMakeSwipeLever($lever, onSwiped) {
+    var track = $lever.find('.pullLeverTrack')[0];
+    var knob = $lever.find('.pullLeverKnob')[0];
+    if (!track || !knob) { return; }
+    var dragX = 0, knobX = 0, maxLeft = 10, active = false;
+    /* a fresh lever replaces the old one: drop its document listeners */
+    if (attMakeSwipeLever._cleanup) { try { attMakeSwipeLever._cleanup(); } catch (err) {} }
+
+    function xOf(e) {
+      return (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
+    }
+    function reset() {
+      track.classList.remove('pullLeverDone');
+      knob.style.left = '';
+    }
+    function fire() {
+      active = false;
+      track.classList.remove('pullLeverDrag');
+      track.classList.add('pullLeverDone');
+      try { onSwiped(); } catch (err) {}
+      setTimeout(reset, 450);
+    }
+    function down(e) {
+      if (active) { return; }   /* echo events of the other families */
+      active = true;
+      var r = track.getBoundingClientRect();
+      maxLeft = Math.max(10, r.width - knob.offsetWidth - 4);
+      dragX = xOf(e);
+      knobX = parseFloat(knob.style.left) || 4;
+      track.classList.add('pullLeverDrag');
+      if (e.cancelable) { e.preventDefault(); }
+    }
+    function move(e) {
+      if (!active) { return; }
+      var left = Math.max(2, Math.min(maxLeft, knobX + (xOf(e) - dragX)));
+      knob.style.left = left + 'px';
+      if (left >= maxLeft - 30) {
+        /* the duck reached the pond — confirm instantly */
+        fire();
+      }
+    }
+    function up(e) {
+      if (!active) { return; }
+      var left = parseFloat(knob.style.left) || 4;
+      var cancelled = (e.type === 'pointercancel' || e.type === 'touchcancel');
+      active = false;
+      track.classList.remove('pullLeverDrag');
+      if (!cancelled && left >= maxLeft - 30) {
+        fire();
+      } else {
+        reset();
+      }
+    }
+    /* grab the duck itself OR anywhere on the canvas */
+    [knob, track].forEach(function (el) {
+      el.addEventListener('pointerdown', down, false);
+      el.addEventListener('mousedown', down, false);
+      el.addEventListener('touchstart', down, { passive: false });
+    });
+    document.addEventListener('pointermove', move, false);
+    document.addEventListener('mousemove', move, false);
+    document.addEventListener('touchmove', move, { passive: false });
+    document.addEventListener('pointerup', up, false);
+    document.addEventListener('pointercancel', up, false);
+    document.addEventListener('mouseup', up, false);
+    document.addEventListener('touchend', up, false);
+    document.addEventListener('touchcancel', up, false);
+    attMakeSwipeLever._cleanup = function () {
+      document.removeEventListener('pointermove', move, false);
+      document.removeEventListener('mousemove', move, false);
+      document.removeEventListener('touchmove', move, { passive: false });
+      document.removeEventListener('pointerup', up, false);
+      document.removeEventListener('pointercancel', up, false);
+      document.removeEventListener('mouseup', up, false);
+      document.removeEventListener('touchend', up, false);
+      document.removeEventListener('touchcancel', up, false);
+    };
+  }
+
+  /* the command window was removed — typing "pull html" + Enter, the OK
+   * button and the swipe lever now live in the display-area confirmation
+   * (attHtmlPlaceholder). attPullHtml stays for the "all .html files" back
+   * button in the frame. */
+
+  $('#uploadSelectBtn').on('click', function () { $('#uploadFileInput').trigger('click'); return false; });
+  $('#uploadFileInput').on('change', function () {
+    $.each(this.files || [], function (i, f) {
+      processUploadFile(f);
+    });
+    this.value = '';
+  });
+  /* Clipboard paste inside the attachment area: pictures, videos and other
+   * files go straight to processing; text can be pasted into the field. */
+  function handlePasteFiles(e) {
+    var files = e.originalEvent && e.originalEvent.clipboardData && e.originalEvent.clipboardData.files;
+    if (files && files.length) {
+      e.preventDefault();
+      $.each(files, function (i, f) { processUploadFile(f); });
+      return true;
+    }
+    return false;
+  }
+  $('#uploadPaste').on('paste', handlePasteFiles);
+  $('#uploadDrop').on('paste', handlePasteFiles);
+
+  $('#uploadPasteBtn').on('click', function () {
+    var v = $.trim($('#uploadPaste').val());
+    if (!v) { return false; }
+    if (/^https?:\/\/\S+$/i.test(v)) {
+      attAdd({ name: v.replace(/^https?:\/\//i, '').slice(0, 40), src: v, kind: 'link' });
+    } else {
+      /* styled document instead of unformatted paste */
+      processPasteText(v);
+    }
+    $('#uploadPaste').val('');
+    return false;
+  });
+  var dropEl = document.getElementById('uploadDrop');
+  if (dropEl) {
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      dropEl.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); dropEl.className = 'mediaDrop mediaDropHover'; }, false);
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      dropEl.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); dropEl.className = 'mediaDrop'; }, false);
+    });
+    dropEl.addEventListener('drop', function (e) {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        $.each(e.dataTransfer.files, function (i, f) {
+          processUploadFile(f);
+        });
+      }
+    }, false);
+  }
+});
+</script>

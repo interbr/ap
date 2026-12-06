@@ -18,7 +18,7 @@ body {
     margin:20px 0px;
     padding:0px;
     text-align:center;
-    background:#aaa url('/css/background.jpg') no-repeat center top;
+    background:#aaa url('../css/background.jpg') no-repeat center top;
     font-size: 14px;
 }
 
@@ -79,32 +79,1152 @@ label.error {
 
 
 /* --------------------------------------------------
+   Question media: Audio | Video | Upload (writequestion.php)
+-------------------------------------------------- */
+
+#mediaDiv .mediaButtons {
+    margin: 8px 0 4px 0;
+}
+
+#mediaDiv .mediaButtons button {
+    margin-right: 8px;
+}
+
+.mediaPanel {
+    margin-top: 10px;
+    padding: 10px;
+    border: 1px dashed #bbb;
+    text-align: left;
+}
+
+.mediaStatus {
+    font-size: 12px;
+    color: #555;
+    margin-bottom: 4px;
+}
+
+.mediaResult {
+    font-size: 12px;
+    color: #333;
+    margin-top: 6px;
+    word-break: break-word;
+}
+
+.mediaFull {
+    display: none;
+    font-size: 12px;
+    color: #555;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dotted #ccc;
+    word-break: break-word;
+}
+
+.mediaVideoBox {
+    margin: 8px 0;
+    text-align: center;
+}
+
+.mediaVideoBox video {
+    max-width: 100%;
+    border: 1px solid #ccc;
+    background: #000;
+}
+
+.mediaDrop {
+    border: 2px dashed #bbb;
+    padding: 18px 10px;
+    text-align: center;
+    color: #777;
+    margin: 8px 0;
+}
+
+.mediaDropHover {
+    border-color: #555;
+    color: #333;
+    background: #f4f4f4;
+}
+
+.mediaPasteRow {
+    margin: 8px 0;
+}
+
+.mediaPasteRow input[type="text"] {
+    width: 380px;
+    max-width: 90%;
+}
+
+/* Volume meter: LED segments on a dark strip, with peak hold */
+.meter {
+    display: flex;
+    gap: 2px;
+    height: 24px;
+    padding: 4px 6px;
+    margin: 8px 0;
+    background: #23272b;
+    border-radius: 5px;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.meter .mSeg {
+    flex: 1 1 0;
+    background: #3a3f45;
+    border-radius: 2px;
+}
+
+.meter .mGreen { background: #6dbf3e; }
+.meter .mYellow { background: #f5c53a; }
+.meter .mRed { background: #e5533c; }
+.meter .mPeak { background: #d9d9d9; }
+
+/* Full width audio player */
+.playerBox {
+    margin-top: 10px;
+}
+
+.playerTitle {
+    font-size: 12px;
+    color: #555;
+    margin-bottom: 4px;
+}
+
+.player {
+    background: #23272b;
+    border-radius: 6px;
+    padding: 10px 12px;
+    color: #eee;
+}
+
+.player .pRow,
+.attMediaBox .pRow {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0;
+}
+
+.player .pVersion,
+.player .pSpeed,
+.player .pPlay,
+.attMediaBox .pVersion,
+.player .pSpeed,
+.player .pPlay {
+    background: #3a3f45;
+    color: #eee;
+    border: 1px solid #55595f;
+    border-radius: 4px;
+    padding: 4px 10px;
+    cursor: pointer;
+}
+
+.player .pPlay,
+.attMediaBox .pPlay {
+    min-width: 44px;
+    font-size: 14px;
+}
+
+.player .pVersion.pActive,
+.player .pSpeed.pActive,
+.attMediaBox .pVersion.pActive,
+.player .pSpeed.pActive {
+    background: #f5c53a;
+    color: #23272b;
+    border-color: #f5c53a;
+    font-weight: bold;
+}
+
+.player .pSpeed,
+.attMediaBox .pSpeed {
+    padding: 4px 8px;
+}
+
+.player .pSpeedLabel,
+.attMediaBox .pSpeedLabel {
+    font-size: 12px;
+    color: #aaa;
+}
+
+.player .pTime,
+.attMediaBox .pTime {
+    margin-left: auto;
+    font-size: 12px;
+    color: #ccc;
+    font-variant-numeric: tabular-nums;
+}
+
+.player .pSeek,
+.attMediaBox .pSeek {
+    width: 100%;
+    margin: 6px 0;
+    accent-color: #f5c53a;
+}
+
+.player .pVolWrap,
+.attMediaBox .pVolWrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+}
+
+.player .pVolIcon,
+.attMediaBox .pVolIcon {
+    font-size: 12px;
+}
+
+.player .pVol,
+.attMediaBox .pVol {
+    width: 80px;
+    accent-color: #6dbf3e;
+}
+
+.attMiniVol {
+    width: 88%;
+    accent-color: #6dbf3e;
+}
+
+.player .pAudio,
+.attMediaBox .pAudio {
+    display: block;
+    width: 100%;
+    height: 0;
+}
+
+/* Transcript portions with inline original/English switch */
+.transcriptBox {
+    margin-top: 10px;
+    padding: 10px;
+    border: 1px dashed #bbb;
+}
+
+.transcriptBox .tHead,
+.attTranscript .tHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.transcriptBox .tLangLabel,
+.attTranscript .tLangLabel {
+    font-weight: bold;
+    font-size: 13px;
+}
+
+.transcriptBox .tSwitch,
+.attTranscript .tSwitch {
+    cursor: pointer;
+}
+
+.transcriptBox .tRow,
+.attTranscript .tRow {
+    display: flex;
+    gap: 8px;
+    padding: 3px 0;
+    border-bottom: 1px dotted #ddd;
+    font-size: 13px;
+}
+
+.transcriptBox .tTime,
+.attTranscript .tTime {
+    flex: 0 0 40px;
+    color: #888;
+    font-variant-numeric: tabular-nums;
+}
+
+.transcriptBox .tText,
+.attTranscript .tText {
+    flex: 1;
+    word-break: break-word;
+}
+
+/* clickable transcript portions: paste into the question field */
+.transcriptBox .tText,
+.attTranscript .tText {
+    cursor: pointer;
+}
+
+.transcriptBox .tText:hover,
+.attTranscript .tText:hover {
+    text-decoration: underline;
+    color: #1a6fc4;
+}
+
+.transcriptBox .tText.tPasted,
+.attTranscript .tText.tPasted {
+    background: rgba(26, 111, 196, 0.85);
+    color: #fff;
+    text-decoration: none;
+}
+
+.attTranscript .tHint {
+    font-size: 11px;
+    color: #999;
+    font-weight: normal;
+    margin-left: auto;
+    margin-right: 10px;
+}
+
+.transcriptBox .tActions,
+.attTranscript .tActions {
+    margin-top: 8px;
+}
+
+.transcriptBox .tInsert,
+.attTranscript .tInsert {
+    margin-right: 8px;
+    cursor: pointer;
+}
+
+.transcriptBox .tInsertPrimary,
+.attTranscript .tInsertPrimary {
+    font-weight: bold;
+}
+
+/* --------------------------------------------------
+   Attachment area: display-area, DIN A grid, color marks
+-------------------------------------------------- */
+
+.attDisplayArea {
+    width: 100%;
+    max-width: 980px;
+    min-height: 560px;
+    margin: 12px auto;
+    border: 2px solid #999;
+    background: #f7f7f7;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    overflow: hidden;
+    position: relative;
+}
+
+.attDisplayEmpty {
+    color: #999;
+    font-size: 12px;
+    padding: 10px;
+}
+
+.attDisplayHead {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    font-size: 11px;
+    padding: 4px 6px;
+    background: rgba(255, 255, 255, 0.88);
+    border-bottom: 1px solid #ddd;
+    text-align: left;
+    word-break: break-all;
+    z-index: 2;
+}
+
+.attDisplayArea .attDisplayVideo,
+.attDisplayArea .attDisplayImage {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+}
+
+.attDisplayText {
+    font-size: 12px;
+    padding: 26px 10px 10px 10px;
+    word-break: break-word;
+    max-height: 100%;
+    overflow: auto;
+}
+
+.attBig {
+    width: 100%;
+    border-radius: 0;
+}
+
+.attBigName {
+    font-size: 12px;
+    color: #ccc;
+    word-break: break-all;
+}
+
+.attBigPlay {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    font-size: 20px;
+}
+
+.attGrid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 10px 0;
+}
+
+.attGridEmpty {
+    width: 100%;
+    color: #999;
+    font-size: 12px;
+    text-align: center;
+    padding: 8px;
+}
+
+.attCell {
+    width: calc(25% - 6px);
+    aspect-ratio: 210 / 297;
+    border: 2px solid #ccc;
+    background: #fff;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.attCell:hover {
+    border-color: #888;
+}
+
+.attCellBody {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 4px;
+    position: relative;
+}
+
+.attCellName {
+    font-size: 10px;
+    color: #444;
+    padding: 2px 4px;
+    max-height: 26px;
+    overflow: hidden;
+    word-break: break-all;
+    text-align: center;
+}
+
+.attCellIcon {
+    font-size: 30px;
+}
+
+.attCellImage {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.attCellVideo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #000;
+}
+
+.attProcBadge {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 3px 5px;
+    font-size: 10px;
+    text-align: center;
+    background: rgba(26, 111, 196, 0.85);
+    color: #fff;
+    pointer-events: none;
+}
+
+.attVideoBadge {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid #999;
+    background: rgba(35, 39, 43, 0.8);
+    color: #fff;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 0;
+}
+
+.attCellText {
+    font-size: 9px;
+    color: #555;
+    word-break: break-word;
+    overflow: hidden;
+    max-height: 100%;
+}
+
+.attRemove {
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 16px;
+    height: 16px;
+    line-height: 13px;
+    border-radius: 50%;
+    border: 1px solid #bbb;
+    background: #fff;
+    color: #666;
+    cursor: pointer;
+    font-size: 11px;
+    padding: 0;
+    z-index: 3;
+}
+
+.attRemove:hover {
+    color: #c33;
+    border-color: #c33;
+}
+
+.attDot {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    border: 2px solid #bbb;
+    background: #eee;
+    cursor: pointer;
+    padding: 0;
+    z-index: 3;
+}
+
+.attDot.attDotMarked {
+    border-color: #444;
+}
+
+.attMini {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 0;
+}
+
+.attMiniPlay {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid #999;
+    background: #23272b;
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+    padding: 0;
+}
+
+.attMiniTime {
+    font-size: 10px;
+    color: #666;
+    font-variant-numeric: tabular-nums;
+}
+
+.attMiniSeek {
+    width: 88%;
+    accent-color: #f5c53a;
+}
+
+.attColorRow {
+    margin: 6px 0 2px 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.attColorLabel {
+    font-size: 12px;
+    color: #555;
+}
+
+.attChip {
+    border: 2px solid;
+    background: #fff;
+    border-radius: 12px;
+    padding: 2px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    color: #333;
+}
+
+.attChipActive {
+    color: #fff;
+    font-weight: bold;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
+}
+
+/* processing / pending notes in the grid cells */
+.attProcessing {
+    position: absolute;
+    bottom: 22px;
+    left: 0;
+    right: 0;
+    font-size: 9px;
+    color: #fff;
+    background: rgba(35, 39, 43, 0.75);
+    padding: 2px 3px;
+}
+
+.attPendingNote {
+    position: absolute;
+    bottom: 22px;
+    left: 0;
+    right: 0;
+    font-size: 9px;
+    color: #fff;
+    background: rgba(150, 90, 20, 0.8);
+    padding: 2px 3px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+/* document pages: pagination, page image, OCR overlay */
+.attPageBar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 24px 0 4px 0;
+    flex-wrap: wrap;
+}
+
+.attOverlayBtn,
+.attNcBtn {
+    font-size: 12px;
+    padding: 3px 10px;
+    border: 1px solid #999;
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+    text-decoration: none;
+    color: #1a6fc4;
+}
+
+.attNcBtn {
+    margin-left: auto;
+}
+
+.attPageView {
+    text-align: center;
+}
+
+.attPageBox {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    font-size: 0;
+}
+
+.attPageImg {
+    max-width: 100%;
+    max-height: 72vh;
+    border: 1px solid #ccc;
+}
+
+.attOcrLine {
+    position: absolute;
+    overflow: hidden;
+    color: rgba(180, 20, 20, 0.85);
+    background: rgba(255, 235, 120, 0.35);
+    white-space: nowrap;
+    line-height: 1;
+    pointer-events: auto;
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+    z-index: 1;
+    border: 1px dotted rgba(180, 20, 20, 0.4);
+}
+
+/* native mouse selection on the OCR lines */
+.attOcrLine::selection {
+    background: rgba(26, 111, 196, 0.85);
+    color: #fff;
+}
+
+.attOcrLine::-moz-selection {
+    background: rgba(26, 111, 196, 0.85);
+    color: #fff;
+}
+
+.attCopySel {
+    margin-left: 8px;
+}
+
+.attCopySel[disabled] {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.attPager {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    margin-top: 8px;
+}
+
+.attPageThumb {
+    width: 46px;
+    border: 2px solid #ccc;
+    background: #fff;
+    cursor: pointer;
+    padding: 0;
+    position: relative;
+}
+
+.attPageThumb img {
+    width: 100%;
+    display: block;
+}
+
+.attPageThumb.pActive {
+    border-color: #f5c53a;
+}
+
+.attPageNum {
+    position: absolute;
+    right: 2px;
+    bottom: 1px;
+    font-size: 9px;
+    background: rgba(255, 255, 255, 0.85);
+    padding: 0 2px;
+}
+
+/* picture toolbox and stamps */
+.attToolboxRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 2px 0;
+    flex-wrap: wrap;
+}
+
+.attToolLabel {
+    font-size: 12px;
+    color: #555;
+}
+
+.attTool {
+    width: 36px;
+    height: 30px;
+    font-size: 16px;
+    border: 1px solid #999;
+    border-radius: 4px;
+    background: #fff;
+    cursor: grab;
+    padding: 0;
+}
+
+.attTool:active {
+    cursor: grabbing;
+    background: #f4f4f4;
+}
+
+/* limit reached: gray out until a placed stamp is removed */
+.attTool.attToolMax {
+    opacity: 0.35;
+    cursor: not-allowed;
+    background: #eee;
+}
+
+/* superfile legend in the display area: files dropped into superfiles
+ * are not saved on preview */
+.attSuperLegend {
+    width: 100%;
+    margin: 8px 0 0 0;
+    padding: 7px 10px;
+    border: 1px solid #d9a92f;
+    border-radius: 5px;
+    background: #fdf4dc;
+    color: #6b5416;
+    font-size: 12px;
+    text-align: left;
+    box-sizing: border-box;
+}
+
+.attSuperBadge {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 7px;
+    border-radius: 8px;
+    background: #f5c53a;
+    color: #4a3a08;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 0.4px;
+}
+
+/* ---------- question-complex reader (questionassentin-format.php) ---------- */
+/* the reader list is left-aligned in latin (LTR) languages */
+#questionAssentinReader,
+#questionAssentinBox,
+.qaReaderHead,
+.qaReaderSection,
+.qaReaderLabel,
+.qaReaderText,
+.qaReaderList,
+.qaReaderEmpty {
+    text-align: left;
+    direction: ltr;
+}
+
+#questionAssentinReader[dir="rtl"],
+[dir="rtl"] #questionAssentinReader,
+[dir="rtl"] .qaReaderHead,
+[dir="rtl"] .qaReaderSection,
+[dir="rtl"] .qaReaderLabel,
+[dir="rtl"] .qaReaderText,
+[dir="rtl"] .qaReaderList,
+[dir="rtl"] .qaReaderEmpty {
+    text-align: right;
+    direction: rtl;
+}
+
+#questionAssentinBox {
+    text-align: left;
+    font-size: 13px;
+}
+
+.qaReaderHead {
+    font-size: 13px;
+    margin-bottom: 8px;
+}
+
+.qaReaderId {
+    font-family: courier, monospace;
+    font-size: 12px;
+    background: #eef3f8;
+    padding: 1px 5px;
+    border-radius: 3px;
+}
+
+.qaReaderSection {
+    margin: 8px 0;
+    padding: 6px 8px;
+    border: 1px solid #dde4ea;
+    border-radius: 4px;
+    background: #fbfcfd;
+}
+
+.qaReaderLabel {
+    font-weight: bold;
+    font-size: 12px;
+    color: #445;
+    margin-bottom: 4px;
+}
+
+.qaReaderText {
+    white-space: normal;
+    word-break: break-word;
+}
+
+.qaReaderList {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.qaReaderList li {
+    margin: 2px 0;
+    word-break: break-all;
+}
+
+.qaReaderKind {
+    font-family: courier, monospace;
+    font-size: 11px;
+    color: #667;
+}
+
+.qaReaderEmpty {
+    color: #99a;
+    font-size: 12px;
+}
+
+/* ---------- pull html: lever + command window + sandboxed frame ---------- */
+/* the pull-html window: command field + OK + full-width swipe lever */
+.pullHtmlWin {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 520px;
+    margin: 8px 0;
+    padding: 8px 10px;
+    border: 1px solid #99a;
+    border-radius: 6px;
+    background: #f7f9fb;
+}
+
+.pullHtmlWinTop {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pullHtmlCmd {
+    flex: 1;
+    padding: 5px 10px;
+    font-size: 12px;
+    border: 1px solid #999;
+    border-radius: 4px;
+}
+
+.pullHtmlOk {
+    padding: 5px 16px;
+    font-size: 12px;
+    font-weight: bold;
+    border: 1px solid #1a6fc4;
+    border-radius: 4px;
+    background: #e8f1fa;
+    color: #1a6fc4;
+    cursor: pointer;
+}
+
+.pullHtmlOk:hover {
+    background: #d7e7f7;
+}
+
+/* the lever spans the window's full width */
+.pullHtmlWinLever {
+    width: 100%;
+    cursor: grab;
+}
+
+.pullHtmlWinLever .pullLeverTrack {
+    flex: 1;
+    width: auto;
+    height: 40px;
+}
+
+.pullLever {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: grab;
+    user-select: none;
+}
+
+/* duck-and-pond lever: a little canvas — drag the duck from the left
+ * into the pond on the right to confirm */
+.pullLeverTrack {
+    display: inline-block;
+    width: 52px;
+    height: 40px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #e8f5fd 0%, #cfeafa 55%, #a8d8f0 100%);
+    border: 1px solid #8fb8cf;
+    position: relative;
+    touch-action: none;
+    overflow: hidden;
+    flex: 0 0 auto;
+}
+
+/* the pond: line-drawn waves at the right end of the canvas */
+.pullLeverPond {
+    position: absolute;
+    right: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 44px;
+    height: 32px;
+    pointer-events: none;
+    opacity: 0.9;
+}
+
+.pullLeverPond svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.pullLeverKnob {
+    position: absolute;
+    top: 50%;
+    left: 4px;
+    transform: translateY(-50%);
+    width: 44px;
+    height: 32px;
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-drag: none;
+    user-select: none;
+    transition: left 0.25s;
+    z-index: 1;
+}
+
+.pullLeverKnob svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+}
+
+.pullLeverTrack.pullLeverDrag {
+    cursor: grabbing;
+    background: linear-gradient(180deg, #d4edfa 0%, #b7e0f6 55%, #8cc8e8 100%);
+}
+
+.pullLeverTrack.pullLeverDrag .pullLeverKnob {
+    transition: none;
+    transform: translateY(-50%) scale(1.15);
+}
+
+/* the duck reached the pond: splash of blue across the canvas */
+.pullLeverTrack.pullLeverDone {
+    background: linear-gradient(180deg, #9fd0ec 0%, #6db3dd 60%, #4b97c8 100%);
+}
+
+.pullLeverTrack.pullLeverDone .pullLeverKnob {
+    transition: none;
+    transform: translateY(-50%) scale(1.25);
+    filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.9));
+}
+
+.pullLeverLabel {
+    font-size: 13px;
+    font-weight: bold;
+    color: #1a6fc4;
+}
+
+.attHtmlName {
+    font-weight: bold;
+    font-size: 13px;
+    margin-right: 8px;
+}
+
+.attHtmlSec {
+    font-size: 11px;
+    color: #2c7a2c;
+}
+
+.attHtmlFrame {
+    width: 100%;
+    height: 68vh;
+    min-height: 420px;
+    border: 1px solid #999;
+    border-radius: 4px;
+    background: #fff;
+}
+
+.attHtmlList {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin: 20px auto;
+}
+
+.attHtmlPick {
+    min-width: 320px;
+    padding: 8px 14px;
+    font-size: 13px;
+    border: 1px solid #999;
+    border-radius: 4px;
+    background: #f4f6f8;
+    cursor: pointer;
+    text-align: left;
+    word-break: break-all;
+}
+
+.attHtmlPick:hover {
+    background: #e8edf3;
+}
+
+/* per-file .html confirmation reuses the pull-html window design, full width */
+.attHtmlConfirmWin {
+    max-width: none;
+    width: 100%;
+}
+
+.pullHtmlWinInfo {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.attPicBox {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    font-size: 0;
+}
+
+.attStamp {
+    position: absolute;
+    font-size: 22px;
+    line-height: 1;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+    text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
+    pointer-events: auto;
+    z-index: 2; /* above the selectable OCR lines */
+}
+
+.attStampGhost {
+    position: fixed;
+    z-index: 9999;
+    font-size: 24px;
+    line-height: 1;
+    pointer-events: none;
+    opacity: 0.85;
+    transform: translate(-50%, -50%);
+}
+
+/* annotation space */
+.attAnnoBox {
+    margin: 8px 0 4px 0;
+}
+
+.attAnnoLabel {
+    font-size: 12px;
+    color: #555;
+    margin-bottom: 3px;
+}
+
+.attAnnoBox textarea {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    font-size: 12px;
+}
+
+
+/* --------------------------------------------------
    NEW RESPONSIVE CSS (overrides the fixed widths)
 -------------------------------------------------- */
 
-/* PAGE WRAPPER — now fully responsive */
+/* PAGE WRAPPER — general fixed width back; on smartphones the viewport
+ * meta scales this fixed page to the screen width without margins */
 .page {
     margin: 0 auto;
     padding: 20px 10px;
     background: #ddd;
     border: 1px solid #fff;
-    width: 100%;
-    max-width: 600px;
+    width: 600px;
     box-sizing: border-box;
 }
 
-/* TEXT BLOCKS — responsive inside the flexible page */
+/* TEXT BLOCKS — fixed column, 520px inner width */
 .textdiv {
     background: #fff;
     margin: 10px auto;
     padding: 10px;
     border: 1px solid #ccc;
-    width: 100%;
-    max-width: 540px;
+    width: 540px;
     box-sizing: border-box;
 }
 
-/* Make textarea responsive */
+/* Make textarea responsive inside the fixed textdiv */
 textarea {
     width: 100%;
     max-width: 500px;
@@ -162,6 +1282,74 @@ textarea {
     #answerPad {
         max-width: 100%;
         padding: 0 5px;
+    }
+}
+
+/* SMARTPHONE PORTRAIT — everything flexes to the narrow screen */
+@media (max-width: 600px) {
+    .textdiv {
+        margin: 10px 5px;
+        padding: 8px 6px;
+    }
+
+    /* media panel rows: paste input full width, buttons wrap */
+    .mediaPasteRow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .mediaPasteRow input[type="text"] {
+        width: 100%;
+        max-width: none;
+        box-sizing: border-box;
+    }
+    .mediaButtons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .mediaButtons button {
+        flex: 1 1 auto;
+    }
+
+    /* display area follows the screen height instead of 560px */
+    .attDisplayArea {
+        min-height: 52vh;
+        max-width: 100%;
+    }
+    .attDisplayText {
+        padding: 30px 6px 8px 6px;
+    }
+    .attMediaVideo {
+        max-height: 42vh;
+    }
+
+    /* attachment grid: 2 DIN A cells per row in portrait */
+    .attGrid {
+        gap: 6px;
+    }
+    .attCell {
+        width: calc(50% - 3px);
+    }
+
+    /* pager thumbs smaller, pull-html file list full width */
+    .attPageThumb {
+        width: 38px;
+    }
+    .attHtmlPick {
+        min-width: 0;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    /* transcript: time column slimmer, text keeps wrapping */
+    .transcriptBox .tTime,
+    .attTranscript .tTime {
+        flex: 0 0 36px;
+    }
+
+    .attToolboxRow {
+        gap: 6px;
     }
 }
 
@@ -276,7 +1464,6 @@ textarea {
     from { background-position: 200% 0; opacity: 1; }
     to   { background-position: -100% 0; opacity: 0; }
 }
-}
 @keyframes ws-drop-pop {
     0%   { transform: scale(.25); opacity: .95; }
     55%  { transform: scale(1.14); opacity: .8; }
@@ -330,4 +1517,380 @@ textarea {
 .ws-hist-entry.ws-hist-del .ws-hist-thumb { text-decoration: line-through; }
 .ws-hist-entry.ws-hist-del .ws-hist-btn:last-child {
     background: #c0392b; border-color: #a53125; color: #fff;
+}
+
+/* Template cell: the empty new-attachment cell at the end of the grid */
+.attTemplateCell {
+    border: 2px dashed #aaa;
+    background: #fafafa;
+    cursor: default;
+}
+
+.attTemplateCell:hover {
+    border-color: #1a6fc4;
+}
+
+.attTemplateTitle {
+    font-size: 10px;
+    color: #666;
+    text-align: center;
+    padding-top: 8px;
+    letter-spacing: 0.3px;
+}
+
+.attTemplateRow {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: stretch;
+    justify-content: center;
+    flex: 1;
+    min-height: 0;
+    padding: 6px 10px;
+    overflow: hidden;
+}
+
+.attTemplateBtn {
+    width: 100%;
+    padding: 3px 4px;
+    font-size: 11px;
+    line-height: 1.4;
+    border: 1px solid #1a6fc4;
+    background: #fff;
+    color: #1a6fc4;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.attTemplateBtn:hover {
+    background: #1a6fc4;
+    color: #fff;
+}
+
+/* Create menu: Writer, Calc, Impress, Draw + close, 2-col grid so it fits */
+.attAppMenu.attTemplateRow {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    margin: 0;
+    padding: 6px 10px;
+}
+
+.attAppBtn {
+    padding: 3px 4px;
+    font-size: 11px;
+    border: 1px solid #2e9e4f;
+    background: #fff;
+    color: #2e9e4f;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.attAppMenu .attAppClose {
+    grid-column: 1 / 3;
+    width: 100%;
+    padding: 2px 4px;
+    font-size: 12px;
+}
+
+.attAppBtn:hover {
+    background: #2e9e4f;
+    color: #fff;
+}
+
+/* Cloud (Collabora) attachments */
+.attCloudIcon {
+    font-size: 40px;
+    line-height: 1;
+}
+
+.attCloudOpen {
+    margin-top: 8px;
+    padding: 4px 10px;
+    font-size: 11px;
+    border: 1px solid #1a6fc4;
+    background: #1a6fc4;
+    color: #fff;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.attCloudOpen:hover {
+    background: #125aa5;
+}
+
+.attCloudOpenBig {
+    font-size: 14px;
+    padding: 8px 16px;
+}
+
+/* Description overlay in the display area: friendly explanations instead
+ * of raw server messages */
+.attDescOverlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(30, 34, 38, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    z-index: 6;
+}
+
+.attDescBox {
+    background: #fff;
+    border: 2px solid #1a6fc4;
+    border-radius: 6px;
+    max-width: 460px;
+    max-height: 90%;
+    overflow: auto;
+    padding: 14px 16px;
+    text-align: left;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.attDescTitle {
+    font-weight: bold;
+    font-size: 13px;
+    color: #1a6fc4;
+    margin-bottom: 6px;
+}
+
+.attDescLine {
+    font-size: 12px;
+    color: #333;
+    line-height: 1.45;
+    margin-bottom: 6px;
+}
+
+.attDescOk {
+    margin-top: 4px;
+    padding: 5px 14px;
+    font-size: 12px;
+    border: 1px solid #1a6fc4;
+    background: #1a6fc4;
+    color: #fff;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.attDescOk:hover {
+    background: #125aa5;
+}
+
+/* Close button of the Create app menu */
+.attAppClose {
+    padding: 5px 4px;
+    font-size: 14px;
+    line-height: 1;
+    border: 1px solid #6b6b6b;
+    background: #fff;
+    color: #6b6b6b;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.attAppClose:hover {
+    background: #6b6b6b;
+    color: #fff;
+}
+
+/* Custom media player + bound transcript in the display area */
+.attMediaWrap {
+    width: 100%;
+    max-width: 860px;
+    margin: 26px auto 8px;
+}
+
+.attMediaBox {
+    background: #23272b;
+    border-radius: 6px;
+    padding: 10px 12px;
+    text-align: left;
+}
+
+.attMediaEl {
+    display: none; /* audio: controlled by the custom controls */
+}
+
+.attVideoFrame {
+    background: #000;
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 8px;
+}
+
+.attMediaVideo {
+    display: block;
+    width: 100%;
+    max-height: 60vh;
+}
+
+.attBigName {
+    color: #fff;
+    font-size: 12px;
+    margin-bottom: 8px;
+    word-break: break-all;
+}
+
+/* Transcript bound to the player */
+.attTranscript {
+    margin-top: 10px;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 8px 10px;
+    text-align: left;
+}
+
+.attTranscriptBody {
+    max-height: 240px;
+    overflow: auto;
+}
+
+.attTranscriptRow {
+    cursor: pointer;
+}
+
+.attTranscriptRow:hover {
+    background: #eef4fb;
+}
+
+.attTranscriptRow.tActive {
+    background: #1a6fc4;
+}
+
+.attTranscriptRow.tActive .tText,
+.attTranscriptRow.tActive .tTime {
+    color: #fff;
+}
+
+/* Collabora document in the display area: thumbnail + embedded office */
+.attCloudView {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    max-width: 860px;
+    margin: 26px auto 8px;
+    flex: 1;
+    min-height: 0;
+}
+
+.attCloudThumb {
+    max-width: 60%;
+    max-height: 46vh;
+    border: 1px solid #ccc;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.attCloudBtns {
+    justify-content: center;
+}
+
+.attCloudView .attOfficeFrame {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #fff;
+}
+
+/* Zoom bar + scaled wrapper: CSS3 transform shrinks the Collabora UI
+ * until it fits the display area */
+.attOfficeBar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.attZoomBtn {
+    padding: 2px 10px;
+    font-size: 13px;
+    border: 1px solid #999;
+    border-radius: 4px;
+    background: #f4f6f8;
+    cursor: pointer;
+}
+
+.attZoomBtn:hover {
+    background: #e8edf3;
+}
+
+.attZoomVal {
+    min-width: 44px;
+    text-align: center;
+    font-size: 12px;
+    color: #333;
+    user-select: none;
+}
+
+.attOfficeWrap {
+    position: relative;
+    width: 100%;
+    height: 68vh;
+    min-height: 420px;
+    overflow: hidden;
+    border: 1px solid #999;
+    border-radius: 4px;
+    background: #fff;
+}
+
+.attOfficeWrap:fullscreen {
+    border: 0;
+    border-radius: 0;
+    height: 100%;
+    min-height: 0;
+}
+
+.attOfficeScaler {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+}
+
+.attOfficeHint {
+    font-size: 12px;
+    color: #555;
+    padding: 6px;
+}
+
+.attOfficeHint a {
+    color: #1a6fc4;
+}
+
+.attCloudName {
+    width: 60%;
+    max-width: 360px;
+    padding: 6px 10px;
+    font-size: 12px;
+    border: 1px solid #999;
+    border-radius: 4px;
+}
+
+/* Draft menu on the question zone: remembered unsent questions in this
+ * browser — open one or forget it. */
+.draftMenuList {
+    list-style: none;
+    margin: 8px 0;
+    padding: 0;
+    text-align: left;
+}
+.draftMenuItem {
+    margin: 4px 0;
+}
+.draftMenuOpen {
+    font-weight: bold;
+}
+.draftMenuSaved,
+.draftMenuBlocked {
+    color: #666;
+    font-size: 13px;
+}
+.draftMenuForget {
+    color: #8a1f1f;
+    font-size: 13px;
 }

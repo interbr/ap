@@ -1,4 +1,4 @@
-<?php define('__ROOT__', dirname(dirname(__FILE__))); 
+<?php define('__ROOT__', dirname(__FILE__, 2)); 
 require_once(__ROOT__.'/../php/configuration.php'); //a file with configurations
 $dbhandle = new mysqli($GLOBALS['dbHost'], $GLOBALS['dbUser'], $GLOBALS["dbpw"], $GLOBALS['db']);
 $getCategories = $dbhandle->query("SELECT * FROM question_categories WHERE(status='1')");
@@ -10,13 +10,13 @@ $getContinents = $dbhandle->query("SELECT * FROM agents_continents");
 		<meta charset="UTF-8">
 		<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
 		<meta name="description" content="Platform for people to write to and get questions answered by other people.">
-		<link rel="stylesheet" href="/css/styles.css">
-		<link rel="shortcut icon" href="/favicon.ico" type="image/x-icon">
-		<link rel="icon" href="/favicon.ico" type="image/x-icon">
-		<script type="text/javascript" src="/js/jquery-1.10.1.min.js"></script>
+		<link rel="stylesheet" href="../css/styles.css">
+		<link rel="shortcut icon" href="../favicon.ico" type="image/x-icon">
+		<link rel="icon" href="../favicon.ico" type="image/x-icon">
+		<script type="text/javascript" src="../js/jquery-1.10.1.min.js"></script>
 		</head>
 		<body>
-		<span class="aptitle"><a href="/"><?php echo $GLOBALS["titleslogan"] ?></a></span><br /><br />
+		<span class="aptitle"><a href="../"><?php echo $GLOBALS["titleslogan"] ?></a></span><br /><br />
         	<div class="page">
 		<div class="textdiv"><?php echo $GLOBALS["bodyslogan"] ?></div>
 		<div class="textdiv">

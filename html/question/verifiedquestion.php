@@ -1,8 +1,9 @@
 <?php
 declare(strict_types=1);
 
-define('__ROOT__', dirname(dirname(__FILE__)));
+define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
+require_once __ROOT__ . '/questionassentin-common.php';
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
@@ -58,13 +59,13 @@ $questionverified = (string)($row['active'] ?? '');
     <title><?php echo h($GLOBALS['sitetitle'] ?? ''); ?></title>
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="description" content="Verified question">
-    <link rel="stylesheet" href="/css/styles.css">
-    <script src="/js/jquery-1.10.1.min.js"></script>
-    <script src="/js/jquery.blockUI.js"></script>
-    <script src="/js/custom.js"></script>
+    <link rel="stylesheet" href="../css/styles.css">
+    <script src="../js/jquery-1.10.1.min.js"></script>
+    <script src="../js/jquery.blockUI.js"></script>
+    <script src="../js/custom.js"></script>
 </head>
 <body>
-<span class="aptitle"><a href="/"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
+<span class="aptitle"><a href="../"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
 <div class="page">
     <div class="textdiv"><?php echo h($GLOBALS['bodyslogan'] ?? ''); ?></div>
 
@@ -76,6 +77,15 @@ $questionverified = (string)($row['active'] ?? '');
             <div style="text-align: left;"><?php echo allowFormatting($questionText); ?></div>
         </div>
         <div class="textdiv"><i>It's sorted to the Categories:</i><br /><?php echo h($categories); ?></div>
+        <div class="textdiv" id="questionAssentinReader">
+            <div class="qaReaderHead"><i>Attachments and recordings of this question</i> — <span class="qaReaderId"><?php echo h($questionIDfromDB !== '' ? $questionIDfromDB : $id); ?></span></div>
+            <?php
+            /* the questionassentin-reader attachment list: the same
+             * question-complex the question form recalls */
+            $qaItems = qaGatherItems($questionIDfromDB !== '' ? $questionIDfromDB : $id)['items'];
+            echo qaRenderItemsHtml($qaItems);
+            ?>
+        </div>
         <div class="textdiv"><i>The answer will be sent to the following address:</i><br /><?php echo h($questionaddress); ?></div>
         <div class="textdiv">
             <b>Please be careful! Your question will be sent randomly to 5 email-addresses chosen from the agent-database of this website. The answer might be obscene, immature or most important: wrong! This website-system takes no influence on quality or content of answers.</b>

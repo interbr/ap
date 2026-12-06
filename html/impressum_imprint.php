@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-define('__ROOT__', dirname(dirname(__FILE__)));
-require_once __ROOT__ . '/php/configuration.php';
+define('__ROOT__', dirname(__FILE__, 1));
+require_once __ROOT__ . '/../php/configuration.php';
 
 function h(string $s): string
 {
@@ -15,8 +15,8 @@ function h(string $s): string
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="description" content="Platform for people to write to and get questions answered by other people.">
-    <link rel="stylesheet" href="/css/styles.css">
-    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="icon" href="favicon.ico" type="image/x-icon">
     <style>
         .textdiv {
             word-wrap: break-word; white-space: pre-line; overflow-wrap: break-word; text-align: left;
@@ -24,7 +24,7 @@ function h(string $s): string
     </style>
 </head>
 <body>
-    <span class="aptitle"><a href="/"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
+    <span class="aptitle"><a href="./"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
     <div class="page">
         <div class="textdiv"><?php echo h($GLOBALS['bodyslogan'] ?? ''); ?></div>
         <div class="textdiv">Impressum / imprint</div>
@@ -47,7 +47,7 @@ Haftung für Links Diese Webseite enthält Links zu externen Webseiten Dritter, 
 Die durch den Seitenbetreiber erstellten Inhalte und Werke auf diesen Seiten unterliegen dem deutschen Urheberrecht. Beiträge Dritter sind als solche gekennzeichnet. Die Vervielfältigung, Bearbeitung, Verbreitung und jede Art der Verwertung außerhalb der Grenzen des Urheberrechts bedürfen der schriftlichen Zustimmung des jeweiligen Autors bzw. Erstellers. Downloads und Kopien dieser Seite sind nur für den privaten, nicht kommerziellen Gebrauch gestattet.</div>
         <div class="textdiv">🔹 Datenschutz
 Die Nutzung dieser Webseite ist in der Regel ohne Angabe personenbezogener Daten möglich. Soweit personenbezogene Daten (beispielsweise Name, Anschrift oder E-Mail-Adressen) erhoben werden, erfolgt dies stets auf freiwilliger Basis. Diese Daten werden ohne ausdrückliche Zustimmung nicht an Dritte weitergegeben. Es wird darauf hingewiesen, dass die Datenübertragung im Internet (z. B. bei der Kommunikation per E-Mail) Sicherheitslücken aufweisen kann. Ein lückenloser Schutz der Daten vor dem Zugriff durch Dritte ist nicht möglich.</div>
-        <div class="textdiv"><a href="/">Start</a> | <a href="mailto:<?php echo h($GLOBALS['siteemail'] ?? ''); ?>">Contact</a> | <a href="/datenschutz_privacy.php">Datenschutz / privacy</a></div>
+        <div class="textdiv"><a href="./">Start</a> | <a href="mailto:<?php echo h($GLOBALS['siteemail'] ?? ''); ?>">Contact</a> | <a href="datenschutz_privacy.php">Datenschutz / privacy</a></div>
     </div>
 </body>
 </html>

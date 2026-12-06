@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-define('__ROOT__', dirname(dirname(__FILE__)));
+define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
@@ -119,15 +119,15 @@ $db->close();
     <meta charset="utf-8">
     <title><?php echo h($GLOBALS['sitetitle'] ?? ''); ?></title>
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
-    <link rel="stylesheet" href="/css/styles.css">
-    <script src="/js/jquery-1.10.1.min.js" defer></script>
-    <script src="/js/jquery.validate.min.js" defer></script>
-    <script src="/js/jquery.blockUI.js" defer></script>
-    <script src="/js/custom.js" defer></script>
-    <script src="/js/weekstripe.js" defer></script>
+    <link rel="stylesheet" href="../css/styles.css">
+    <script src="../js/jquery-1.10.1.min.js" defer></script>
+    <script src="../js/jquery.validate.min.js" defer></script>
+    <script src="../js/jquery.blockUI.js" defer></script>
+    <script src="../js/custom.js" defer></script>
+    <script src="../js/weekstripe.js" defer></script>
 </head>
 <body>
-<span class="aptitle"><a href="/"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
+<span class="aptitle"><a href="../"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
 <div class="page">
     <div class="textdiv"><?php echo h($GLOBALS['bodyslogan'] ?? ''); ?></div>
     <div id="changeFormDiv">

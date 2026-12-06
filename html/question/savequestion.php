@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-define('__ROOT__', dirname(dirname(__FILE__)));
+define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 session_start();

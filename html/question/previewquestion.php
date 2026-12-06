@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-define('__ROOT__', dirname(dirname(__FILE__)));
+define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 session_start();
@@ -29,10 +29,32 @@ try {
 <div id="previewQuestionSlide">
   <div class="textdiv" id="previewQuestionInfo"><i>Your question will be:</i></div>
   <div class="textdiv" style="text-align:left;" id="previewQuestionText"><?php echo strip_tags($questionText, '<p><br>'); ?></div>
-  <div class="textdiv" id="buttonCategorizeQuestion"><button id="clickCategorizeQuestion">Categorize Question</button></div>
+  <div class="textdiv" id="buttonCategorizeQuestion"><button id="clickPreviewAgain" title="Save the text again and refresh this preview">Preview Question</button> <button id="clickCategorizeQuestion">Categorize Question</button></div>
+  <div class="textdiv" id="questionAssentinBox">
+    <div id="questionAssentinReader"><i>Loading the question-complex reader…</i></div>
+  </div>
 </div>
 <script type="text/javascript">
 $(function(){
+  /* the question-complex reader, served by questionassentin-format.php
+   * from /var/www/data_hdfepp.io/ — reused later on the answer page */
+  $('#questionAssentinReader').load('questionassentin-format.php?mode=read');
+  /* the Preview button, doubled where the Categorize button arises:
+   * saves the current textarea text and refreshes this preview */
+  $('#clickPreviewAgain').on('click', function(){
+    var question = $("textarea#content").val();
+    $.ajax({
+      type: "POST",
+      url: "savequestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>",
+      data: { question: question },
+      complete: function () {
+        $('#previewQuestion').load('previewquestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>').hide().fadeIn(1000);
+        /* the browser draft stays — only the dirty flag is settled */
+        if (typeof wqDraftKeep === 'function') { wqDraftKeep(); }
+      }
+    });
+    return false;
+  });
   $('#clickCategorizeQuestion').on('click', function(){
     $('#categorizeQuestionDiv').load('categorizequestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>').hide().fadeIn(1000);
     $('#writeQuestionTextarea').slideUp(1000);

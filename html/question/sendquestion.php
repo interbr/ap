@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-define('__ROOT__', dirname(dirname(__FILE__)));
+define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
 require_once __ROOT__ . '/../php/agenttime.php';
 require_once __ROOT__ . '/../php/answering-system.php';
@@ -200,6 +200,15 @@ try {
     $ustq->bind_param('s', $id);
     $ustq->execute();
     $ustq->close();
+
+    /* sent to the agents: drop the "question is sent" marker so the upload
+     * form and the upload endpoints refuse further uploads */
+    require_once __ROOT__ . '/questionassentin-common.php';
+    qaWriteSentMarker(preg_replace('/[^A-Za-z0-9_-]/', '', (string)$id));
+
+    /* the browser kept the question state until it was verified and sent —
+     * now the local draft can go (jQuery executes this on .load) */
+    echo '<script>try { localStorage.removeItem("hdfeppDraft_' . preg_replace('/[^A-Za-z0-9_-]/', '', (string)$id) . '"); } catch (e) {}</script>';
 
     $db->close();
 } catch (Throwable $e) {

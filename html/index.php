@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-define('__ROOT__', dirname(dirname(__FILE__)));
-require_once(__ROOT__ . '/php/configuration.php');
-require_once(__ROOT__ . '/php/agenttime.php');
+define('__ROOT__', dirname(__FILE__, 1));
+require_once(__ROOT__ . '/../php/configuration.php');
+require_once(__ROOT__ . '/../php/agenttime.php');
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $db = new mysqli($GLOBALS['dbHost'], $GLOBALS['dbUser'], $GLOBALS['dbpw'], $GLOBALS['db']);
@@ -29,22 +29,22 @@ $db->close();
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="description" content="Platform for people to write to and get questions answered by other people.">
-    <link rel="stylesheet" href="/css/styles.css">
-    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="icon" href="favicon.ico" type="image/x-icon">
 </head>
 <body>
-<span class="aptitle"><a href="/"><?php echo htmlspecialchars($GLOBALS['titleslogan'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></a></span><br /><br />
+<span class="aptitle"><a href="./"><?php echo htmlspecialchars($GLOBALS['titleslogan'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></a></span><br /><br />
 <div class="page">
     <div class="textdiv"><?php echo htmlspecialchars($GLOBALS['bodyslogan'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></div>
     <div class="textdiv">What do you want?</div>
     <div class="textdiv">Here you can:</div>
-    <div class="textdiv"><a href="/question"><button>Ask a question</button></a></div>
+    <div class="textdiv"><a href="question"><button>Ask a question</button></a></div>
     <div class="textdiv">or</div>
-    <div class="textdiv"><a href="/signup"><button>Sign up to be an Agent</button></a></div>
+    <div class="textdiv"><a href="signup"><button>Sign up to be an Agent</button></a></div>
     <div class="textdiv">There are currently</div>
     <div class="textdiv"><?php echo $activeNumber; ?></div>
     <div class="textdiv">active help-desk-agents on this website!</div>
-    <div class="textdiv"><a href="/about.php">About</a> | <a href="mailto:<?php echo htmlspecialchars($GLOBALS['contactemail'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Contact</a> | <a href="/latest.php">Latest</a> | <a href="/impressum_imprint.php">Impressum / imprint</a> | <a href="/datenschutz_privacy.php">Datenschutz / privacy</a></div>
+    <div class="textdiv"><a href="about.php">About</a> | <a href="mailto:<?php echo htmlspecialchars($GLOBALS['contactemail'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">Contact</a> | <a href="latest.php">Latest</a> | <a href="impressum_imprint.php">Impressum / imprint</a> | <a href="datenschutz_privacy.php">Datenschutz / privacy</a></div>
 </div>
 </body>
 </html>

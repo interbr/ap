@@ -1,5 +1,5 @@
 <?php
-define('__ROOT__', dirname(dirname(__FILE__))); 
+define('__ROOT__', dirname(__FILE__, 2)); 
 require_once(__ROOT__.'/../php/configuration.php'); //a file with configurations
 require_once(__ROOT__.'/../php/answering-system.php'); //a file with etherpad-api-class
 require_once(__ROOT__.'/../php/agenttime.php'); //availability examination (7-day weekly timetable)

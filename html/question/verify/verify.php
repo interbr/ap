@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-define('__ROOT__', dirname(dirname(__FILE__)));
-require_once __ROOT__ . '/../../php/configuration.php';
+define('__ROOT__', dirname(__FILE__, 3));
+require_once __ROOT__ . '/../php/configuration.php';
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
@@ -92,17 +92,17 @@ $db->close();
     <title><?php echo h($GLOBALS['sitetitle'] ?? ''); ?></title>
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="description" content="Question verification">
-    <link rel="stylesheet" href="/css/styles.css">
+    <link rel="stylesheet" href="../../css/styles.css">
 </head>
 <body>
-<span class="aptitle"><a href="/"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
+<span class="aptitle"><a href="../../"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
 <div class="page">
     <div class="textdiv"><?php echo h($GLOBALS['bodyslogan'] ?? ''); ?></div>
 
     <?php if ($activated && $validQid !== ''): ?>
         <div class="textdiv"><i>Your question is active now. You may</i></div>
         <div class="textdiv">
-            <a href="/question/verifiedquestion.php?id=<?php echo rawurlencode($validQid); ?>">
+            <a href="../../question/verifiedquestion.php?id=<?php echo rawurlencode($validQid); ?>">
                 <button>Send your question</button>
             </a>
         </div>

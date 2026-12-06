@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-define('__ROOT__', dirname(dirname(dirname(__FILE__))));
-require_once __ROOT__ . '/php/configuration.php';
-require_once __ROOT__ . '/php/class.phpmailer.php';
+define('__ROOT__', dirname(__FILE__, 2));
+require_once __ROOT__ . '/../php/configuration.php';
+require_once __ROOT__ . '/../php/class.phpmailer.php';
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 

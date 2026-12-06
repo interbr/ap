@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-define('__ROOT__', dirname(dirname(__FILE__)));
+define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
 
 header('Content-Type: text/html; charset=utf-8');
@@ -43,11 +43,11 @@ if (!filter_var($emailRaw, FILTER_VALIDATE_EMAIL) ||
 <head>
     <meta charset="utf-8">
     <title><?php echo h($GLOBALS['sitetitle'] ?? ''); ?></title>
-    <link rel="stylesheet" href="/css/styles.css">
-    <script src="/js/jquery-1.10.1.min.js" defer></script>
+    <link rel="stylesheet" href="../css/styles.css">
+    <script src="../js/jquery-1.10.1.min.js" defer></script>
 </head>
 <body>
-<span class="aptitle"><a href="/"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
+<span class="aptitle"><a href="../"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
 <div class="page">
     <div class="textdiv"><?php echo h($GLOBALS['bodyslogan'] ?? ''); ?></div>
     <div class="textdiv">
@@ -73,7 +73,7 @@ try {
         echo 'Do you really want to delete your account? If so please click:<br /><br />';
         echo '<button id="clickDeleteAccount">Delete Account</button><br /><br />';
         echo 'You may also pause your account, only. To do this click the following:<br /><br />';
-        echo '<a href="/agentstatus/changeactive.php?email=' . rawurlencode($email) . '&pcode=' . rawurlencode($pcode) . '&status=0"><button>Pause your account</button></a>';
+        echo '<a href="../agentstatus/changeactive.php?email=' . rawurlencode($email) . '&pcode=' . rawurlencode($pcode) . '&status=0"><button>Pause your account</button></a>';
     } else {
         echo 'Oops! Your account could not be found. Please recheck the link or contact the system administrator.';
     }

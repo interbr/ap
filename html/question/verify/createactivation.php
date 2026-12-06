@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-define('__ROOT__', dirname(dirname(__FILE__)));
-require_once __ROOT__ . '/../../php/configuration.php';
+define('__ROOT__', dirname(__FILE__, 3));
+require_once __ROOT__ . '/../php/configuration.php';
 
 header('Content-Type: text/plain; charset=utf-8');
 
@@ -74,8 +74,13 @@ try {
     $ust->execute();
     $ust->close();
 
+    /* the question process moved on: drop the "question is sent" marker so
+     * the upload form and the upload endpoints refuse further uploads */
+    require_once __ROOT__ . '/../questionassentin-common.php';
+    qaWriteSentMarker(preg_replace('/[^A-Za-z0-9_-]/', '', (string)$id));
+
     // Send verification email
-    require_once __ROOT__ . '/../../php/class.phpmailer.php';
+    require_once __ROOT__ . '/../php/class.phpmailer.php';
     $subject = 'Verify your email for Question: ' . $questionSubjectToVerify;
     $msg = strip_tags($questionText);
 

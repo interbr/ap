@@ -93,41 +93,7 @@ if [ "$GO" = 0 ]; then
 fi
 
 echo ">> flipping config wiring to the LIVE ap/php in promoted files"
-php -r '
-$dst = $argv[1];
-$rii = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dst, FilesystemIterator::SKIP_DOTS));
-$changed = 0; $failed = [];
-foreach ($rii as $file) {
-    if (!$file->isFile() || substr($file->getFilename(), -4) !== ".php") continue;
-    $path = $file->getPathname();
-    $rel  = substr($path, strlen(rtrim($dst, "/")) + 1);
-    if ($rel === "dev" || strpos($rel, "dev/") === 0) continue;               // the dev copy itself
-    if (strpos($rel, "question/recordings/") === 0 || strpos($rel, "uploads/") === 0) continue;
-    $s = file_get_contents($path);
-    if (strpos($s, "php-dev/") === false) continue;
-    $dir  = dirname($rel);
-    $depth = ($dir === "." ? 0 : substr_count($dir, "/") + 1);
-    $levels = $depth + 1;                        // dirname(__FILE__, N) -> ap/html
-    $new = preg_replace_callback(
-        "/define\\(\\s*([\"'\"'\"'])__ROOT__\\1\\s*,\\s*dirname\\(__FILE__\\)\\s*\\)\\s*;/",
-        function ($m) use ($levels) {
-            return "define({$m[1]}__ROOT__{$m[1]}, dirname(__FILE__, " . $levels . "));";
-        },
-        $s
-    );
-    // __ROOT__ . "/(../)*php-dev/x"  ->  __ROOT__ . "/../php/x"
-    $new = preg_replace(
-        "/(__ROOT__\\s*\\.\\s*)([\"'\"'\"'])\\/(?:\\.\\.\\/)*php-dev\\//",
-        "\$1\$2/../php/",
-        $new
-    );
-    if ($new !== $s) {
-        file_put_contents($path, $new);
-        $changed++;
-    }
-}
-echo ">> config flipped in $changed file(s)\n";
-' "$DST"
+php "$REPO/tools/promote-dev-flip.php" "$DST"
 
 # ------------------------------------------------------------ 3. lint
 echo ">> linting all promoted php files"

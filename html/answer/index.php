@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-define('__ROOT__', dirname(dirname(__FILE__)));
+define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
 
 header('Content-Type: text/html; charset=utf-8');
@@ -25,6 +25,16 @@ if ($id === '' || $agentcode === '') {
     $db->close();
     exit;
 }
+
+/* The attachment endpoints (uploads, recordings, office, assentin items)
+ * are session questionID-scoped: bind THIS zone's session to the question
+ * being answered. The answer zone uses its OWN session cookie
+ * (HDFEPPANSW — see question/qa_session.php), so an open question-writing
+ * tab in the same browser keeps its own binding and recordings/uploads
+ * from either tab land on the right question. */
+session_name('HDFEPPANSW');
+session_start();
+$_SESSION['questionID'] = $id;
 
 
 $qid = $id; // keep as string, not int
@@ -80,13 +90,14 @@ function h($s){ return htmlspecialchars($s, ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); 
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=620">
 <title><?php echo h($GLOBALS['sitetitle'] ?? ''); ?></title>
-<link rel="stylesheet" href="/css/styles.css">
-<link rel="stylesheet" href="/css/mediaelementplayer.min.css">
-<script src="/js/jquery-1.10.1.min.js"></script>
-<script src="/js/custom.js"></script>
-<script src="/js/etherpad-ap.js"></script>
-<script src="/js/mediaelement-and-player.min.js"></script>
+<link rel="stylesheet" href="../css/styles.css">
+<link rel="stylesheet" href="../css/mediaelementplayer.min.css">
+<script src="../js/jquery-1.10.1.min.js"></script>
+<script src="../js/custom.js"></script>
+<script src="../js/etherpad-ap.js?v=notools3"></script>
+<script src="../js/mediaelement-and-player.min.js"></script>
 <script type="text/javascript">
 /* Agent online poller with start/stop guard to prevent duplicate polling */
 window._agentOnlineStarted = window._agentOnlineStarted || false;
@@ -130,7 +141,7 @@ $(document).ready(function() {
 </script>
 </head>
 <body>
-<span class="aptitle"><a href="/"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br><br>
+<span class="aptitle"><a href="../"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br><br>
 <div class="page">
 <div class="textdiv"><?php echo h($GLOBALS['bodyslogan'] ?? ''); ?></div>
 <div class="textdiv" id="start">
@@ -140,8 +151,19 @@ $(document).ready(function() {
 <div style="text-align:left;"><?php echo strip_tags($questionText, '<p><br>'); ?></div><br><br>
 </div>
 <div id="answerdiv"><div class="textdiv" id="online_status"></div></div>
+<?php
+/* The attachment grid — the same area the question writer used (shared
+ * include, answer context). It sits right at the presence whopper below
+ * (the whopper loads into #answerdiv above) and is available from the
+ * start: it loads the question-complex of the question being answered
+ * from the server. The etherpad fragment (answer.php) loads into
+ * #answerdiv later and does NOT include its own copy. */
+$ATT_CTX = 'answer';
+$ATT_BASE = '../question/';
+require __DIR__ . '/../question/attachmentarea.php';
+?>
 </div>
-<div style="visibility:hidden;"><audio id="startbell" src="/js/sebell.mp3"></audio></div>
+<div style="visibility:hidden;"><audio id="startbell" src="../js/sebell.mp3"></audio></div>
 <script>var player = new MediaElementPlayer('#startbell',{ startVolume:0.2 });</script>
 </body>
 </html>

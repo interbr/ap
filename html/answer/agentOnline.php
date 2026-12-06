@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-define('__ROOT__', dirname(dirname(__FILE__)));
+define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
 header('Content-Type: text/html; charset=utf-8');
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
@@ -123,7 +123,7 @@ $db->close();
                     complete: function(){
                         try { playbell(); } catch (e) { console && console.warn && console.warn('playbell failed', e); }
                         if (typeof window.stopAgentOnline === 'function') window.stopAgentOnline();
-                        $('#answerdiv').load('/answer/answer.php?id=<?php echo rawurlencode($id); ?>&agentcode=<?php echo rawurlencode($agentcode); ?>&authorID=<?php echo rawurlencode($authorID); ?>').fadeIn(1000);
+                        $('#answerdiv').load('../answer/answer.php?id=<?php echo rawurlencode($id); ?>&agentcode=<?php echo rawurlencode($agentcode); ?>&authorID=<?php echo rawurlencode($authorID); ?>').fadeIn(1000);
                     }
                 });
             }
@@ -134,7 +134,7 @@ $db->close();
     $(document).ready(function(){ 
         try { playbell(); } catch (e) { console && console.warn && console.warn('playbell failed', e); }
         if (typeof window.stopAgentOnline === 'function') window.stopAgentOnline();
-        $('#answerdiv').load('/answer/answer.php?id=<?php echo rawurlencode($id); ?>&agentcode=<?php echo rawurlencode($agentcode); ?>&authorID=<?php echo rawurlencode($authorID); ?>').fadeIn(1000); 
+        $('#answerdiv').load('../answer/answer.php?id=<?php echo rawurlencode($id); ?>&agentcode=<?php echo rawurlencode($agentcode); ?>&authorID=<?php echo rawurlencode($authorID); ?>').fadeIn(1000); 
     });
     <?php endif; ?>
 })();

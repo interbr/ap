@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-define('__ROOT__', dirname(dirname(__FILE__)));
+define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
 
 header('Content-Type: text/html; charset=utf-8');
@@ -69,10 +69,10 @@ try {
 <title><?php echo h($GLOBALS['sitetitle'] ?? ''); ?></title>
 <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
 <meta name="description" content="Platform for people to write to and get questions answered by other people.">
-<link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="../css/styles.css">
 </head>
 <body>
-<span class="aptitle"><a href="/"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
+<span class="aptitle"><a href="../"><?php echo h($GLOBALS['titleslogan'] ?? ''); ?></a></span><br /><br />
 <div class="page">
 <div class="textdiv"><?php echo h($GLOBALS['bodyslogan'] ?? ''); ?></div>
 <?php

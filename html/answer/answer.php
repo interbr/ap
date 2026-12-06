@@ -1,8 +1,12 @@
 <?php
 declare(strict_types=1);
-define('__ROOT__', dirname(dirname(__FILE__)));
+define('__ROOT__', dirname(__FILE__, 2));
 require_once __ROOT__ . '/../php/configuration.php';
 header('Content-Type: text/html; charset=utf-8');
+/* the attachment area JS and its endpoints are inline — never let the
+ * browser cache this fragment */
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
@@ -30,6 +34,15 @@ if ($id === '' || !preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
 if (!preg_match('/^agent[1-5]$/', $agentcode)) {
     $agentcode = ''; // treat as unknown but still show pad
 }
+
+/* The attachment endpoints (uploads, recordings, office, assentin reader)
+ * are session questionID-scoped: bind THIS zone's own session (HDFEPPANSW,
+ * see question/qa_session.php and answer/index.php) to the question being
+ * answered, so the attachment grid shows and extends the question's own
+ * complex without touching a question-writing tab's session. */
+session_name('HDFEPPANSW');
+session_start();
+$_SESSION['questionID'] = $id;
 
 $padID = '';
 $groupID = '';
@@ -80,8 +93,8 @@ function h(string $s): string {
     return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 ?>
-<script src="/js/jquery-1.10.1.min.js"></script>
-<script src="/js/etherpad-ap.js"></script>
+<script src="../js/jquery-1.10.1.min.js"></script>
+<script src="../js/etherpad-ap.js"></script>
 
 <script type="text/javascript">
 /* Export safe values to JS using JSON encoding */
@@ -100,7 +113,16 @@ var _answerWhopperTimer = null;
 function startPad() {
     if (!ANSWER_PAD_ID || !ETHERPAD_HOST) return;
     try {
-        $('#answerPad').pad({'padId': ANSWER_PAD_ID, 'host': ETHERPAD_HOST});
+        /* tool-free collaborative pad: no toolbar (settings, delete pad,
+         * saved revisions/star, timeslider), no chat, no user sidebar */
+        $('#answerPad').pad({
+            'padId': ANSWER_PAD_ID,
+            'host': ETHERPAD_HOST,
+            'showControls': false,
+            'showChat': false,
+            'alwaysShowChat': false,
+            'showLineNumbers': false
+        });
     } catch (err) {
         console && console.error && console.error('pad init failed', err);
     }
@@ -220,6 +242,10 @@ jQuery(function($){
 <div class="textdiv" id="answerSystemDiv">
     <div id="answerPad"></div>
 </div>
+
+<?php /* The attachment grid is NOT included here: answer/index.php already
+   shows it (shared include, answer context) right below this fragment's
+   position — a second copy would duplicate all element ids. */ ?>
 
 <div id="whopper">
     <div id="savedAnswerWait"></div>

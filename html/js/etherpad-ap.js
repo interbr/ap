@@ -5,7 +5,7 @@
       'host'              : 'https://hdfepp.io/pad',
       'baseUrl'           : '/p/',
       'showControls'      : false,
-      'showChat'          : true,
+      'showChat'          : false,
       'showLineNumbers'   : false,
       'userName'          : 'unnamed',
       'useMonospaceFont'  : true,
@@ -54,7 +54,40 @@
       
       
       var $iFrameLink = $(iFrameLink);
-      
+
+      /* Tool-free embed. Etherpad 2 does NOT honor showControls=false in
+       * the URL (the client only sends {padId} on connect; the URL params
+       * can only ever switch things ON). The pad frame is same-origin
+       * (the pad is proxied under the site host), so a stylesheet injected
+       * into the pad document hard-hides everything: the toolbar
+       * (settings menu, delete pad, saved revisions, star, timeslider,
+       * import/export menus), the title bar, the user list and the chat.
+       * IMPORTANT: bind the handler to the iframe that is actually in the
+       * document — $self.html(htmlString) re-parses the string, so a
+       * handler bound to $iFrameLink beforehand would never fire. */
+      function attApplyNoTools(frame) {
+        try {
+          var doc = frame.contentDocument;
+          if (!doc || !doc.head) { return false; }
+          if (!doc.getElementById('hdfepp-notools')) {
+            var st = doc.createElement('style');
+            st.id = 'hdfepp-notools';
+            st.textContent = '#editbar,#titlebar,#settings,#chatbox,'
+              + '#chaticon,#users,#myuser,#userlistbuttonarea,.popup'
+              + '{display:none!important}';
+            doc.head.appendChild(st);
+          }
+          return true;
+        } catch (err) { return false; /* cross-origin: params only */ }
+      }
+      function attWatchNoTools(frame) {
+        var n = 0;
+        var iv = setInterval(function () {
+          n++;
+          if (n > 25 || !attApplyNoTools(frame)) { clearInterval(iv); }
+        }, 600);
+      }
+
       if (useValue) {
         var $toggleLink = $('<a href="#'+ selfId +'">'+ settings.toggleTextOn +'</a>').click(function(){
           var $this = $(this);
@@ -69,9 +102,17 @@
           .after($iFrameLink)
         ;
       }
-      else {      
+      else {
         $self.html(iFrameLink);
       }
+
+      /* now the iframe exists in the document — attach the no-tools patch */
+      var $realFrame = $('#' + epframeId);
+      $realFrame.on('load', function () { attWatchNoTools(this); });
+      /* Etherpad may already have finished loading before the handler is
+       * attached, and DOMContentLoaded-level frames do not always re-fire
+       * load — patch right away as well */
+      attWatchNoTools($realFrame[0]);
     }
 
     // This reads the etherpad contents if required
