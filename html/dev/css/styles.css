@@ -291,6 +291,17 @@ label.error {
     user-select: none;
 }
 
+/* pending version note while whisper processes a fresh recording */
+.player .pVersionPending,
+.attMediaBox .pVersionPending {
+    font-size: 11px;
+    color: #8a6d1a;
+    background: #fdf3d7;
+    border: 1px solid #f0dfae;
+    border-radius: 8px;
+    padding: 2px 8px;
+}
+
 .attMiniVol {
     width: 88%;
     accent-color: #6dbf3e;

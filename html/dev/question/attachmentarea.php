@@ -1684,6 +1684,9 @@ $(function(){
     $.each(versions, function (name) {
       var $b = $('<button type="button" class="pVersion"></button>').text(name === 'original'
         ? 'Original' : 'Shortened (no pauses)');
+      /* the version actually playing is marked selected from the start —
+       * the shortened (no pauses) version is the default once it exists */
+      if (name === current) { $b.addClass('pActive'); }
       $b.on('click', function () {
         if (current === name) { return false; }
         var wasPlaying = !media.paused;
@@ -1699,6 +1702,13 @@ $(function(){
       });
       $versionRow.append($b);
     });
+    /* while the recording is still processing, show that the shortened
+     * version is on its way — the player re-renders with it selected as
+     * soon as saverecording.php delivers both versions */
+    if (item.processing) {
+      $versionRow.append($('<span class="pVersionPending"></span>')
+        .text('Shortened (no pauses) — processing …'));
+    }
 
     $.each(SPEEDS, function (i, s) {
       var $b = $('<button type="button" class="pSpeed"></button>').text(s + '×');
@@ -1740,7 +1750,7 @@ $(function(){
     else { $box.append($media); }
     $box.append($seek,
       $('<div class="pRow pControls"></div>').append($play, $time, makeVolumeControl(media), $speedRow));
-    if (versions.shortened) { $box.append($versionRow); }
+    if (versions.shortened || item.processing) { $box.append($versionRow); }
     $wrap.append($box);
 
     /* transcript of this file, bound to the player */
