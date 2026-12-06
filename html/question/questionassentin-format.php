@@ -255,9 +255,12 @@ if ($mode === 'json') {
     exit;
 }
 
-/* HTML reader: the same complex, simply readable */
+/* HTML reader: the same complex, simply readable.
+ * NOTE: no .textdiv on this wrapper -- it is loaded INTO the
+ * #questionAssentinBox .textdiv of previewquestion.php; a nested
+ * fixed-width .textdiv would overflow its container. */
 ?>
-<div class="textdiv" id="questionAssentinReader">
+<div id="questionAssentinReader">
   <div class="qaReaderHead"><i>Question-complex reader</i> — <span class="qaReaderId"><?php echo htmlspecialchars($safeID, ENT_QUOTES); ?></span></div>
   <div class="qaReaderSection">
     <div class="qaReaderLabel">Question text:</div>

@@ -897,6 +897,20 @@ label.error {
     font-size: 13px;
 }
 
+/* the embedded reader must never outgrow its containing .textdiv */
+#questionAssentinReader {
+    max-width: 100%;
+    box-sizing: border-box;
+}
+#questionAssentinReader .qaReaderList li,
+#questionAssentinReader .qaReaderText,
+#questionAssentinReader .qaReaderKind {
+    overflow-wrap: anywhere;
+}
+#questionAssentinReader a {
+    word-break: break-all;
+}
+
 .qaReaderHead {
     font-size: 13px;
     margin-bottom: 8px;
