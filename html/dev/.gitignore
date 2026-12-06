@@ -1,0 +1,4 @@
+# Runtime data of the dev copy -- never commit
+question/recordings/
+uploads/
+*.log

@@ -1,0 +1,1 @@
+<div class="textdiv">Thank you — an email with an activation link has been sent.</div>

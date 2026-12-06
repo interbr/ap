@@ -3,9 +3,8 @@ php/configuration.php
 html/misc/.auth.conf
 
 
-# Generated subdir test copy
-copy of the app under html/<subdir> -- regenerate with tools/make-subdir-copy.sh
-html/dev/
+# Working copy under html/dev/ -- tracked since it is the live dev branch
+# (runtime data inside it is excluded by html/dev/.gitignore)
 
 # Test DB dump (contains personal data of real agents)
 content/sql-hdfepp-test.sql
