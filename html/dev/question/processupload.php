@@ -135,11 +135,15 @@ if ($isPaste) {
     $ext = 'html';
     $stored = $dir . '/' . $token . '-' . $safeName;
     $html = '';
+    $pasteImgPending = [];
     if ($isPasteHtml) { $html = pasteSanitizeHtml($pasteHtml); }
     if (trim(strip_tags((string)$html)) === '') {
         /* no usable rich clipboard content — the plain-text renderer */
         $html = pasteToHtml($pasteText);
     } else {
+        /* pictures: http(s) sources are downloaded and embedded as data
+         * URIs — abiword fetches nothing from the net by itself */
+        $html = pasteEmbedImages($html, $pasteImgPending);
         /* a FULL document (abiword shows a bare fragment as literal text) */
         if ($isPasteHtml && !preg_match('/<h[1-3][\s>]/i', mb_substr((string)$html, 0, 300))) {
             /* the rich paste carries no heading of its own: keep the plain
@@ -211,7 +215,7 @@ function pasteSanitizeHtml(string $html): string
         'sub' => 1, 'sup' => 1, 'code' => 1, 'pre' => 1, 'blockquote' => 1,
         'span' => 1, 'div' => 1,
         'table' => 1, 'thead' => 1, 'tbody' => 1, 'tr' => 1, 'td' => 1, 'th' => 1,
-        'a' => 1,
+        'a' => 1, 'img' => 1,
     ];
     $pasteWalk = function (DOMNode $n) use (&$pasteWalk, $keep): string {
         if ($n->nodeType === XML_TEXT_NODE) {
@@ -231,6 +235,26 @@ function pasteSanitizeHtml(string $html): string
             if (preg_match('#^https?://#i', $href)) {
                 $attrs = ' href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"';
             }
+        } elseif ($tag === 'td' || $tag === 'th') {
+            foreach (['colspan', 'rowspan'] as $attr) {
+                $v = $n->attributes->getNamedItem($attr);
+                if ($v && preg_match('/^\d{1,3}$/', trim((string)$v->nodeValue))) {
+                    $attrs .= ' ' . $attr . '="' . (int)$v->nodeValue . '"';
+                }
+            }
+        } elseif ($tag === 'img') {
+            /* src kept only for public http(s) and data:image URIs —
+             * the http ones are downloaded and embedded later by
+             * pasteEmbedImages (abiword fetches nothing from the net) */
+            $src = $n->attributes->getNamedItem('src');
+            $src = $src ? trim((string)$src->nodeValue) : '';
+            $okSrc = preg_match('#^https?://#i', $src)
+                || preg_match('#^data:image/(png|jpe?g|gif|webp|bmp);base64,#i', $src);
+            if (!$okSrc) { return ''; }
+            $alt = $n->attributes->getNamedItem('alt');
+            $alt = $alt ? htmlspecialchars(trim((string)$alt->nodeValue), ENT_QUOTES, 'UTF-8') : '';
+            return '<img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '"'
+                . ($alt !== '' ? ' alt="' . $alt . '"' : '') . '/>';
         }
         if ($tag === 'br') { return '<br/>'; }
         if ($tag === 'hr') { return '<hr/>'; }
@@ -314,6 +338,108 @@ function pasteToHtml(string $text): string
 }
 /* (the same template as pasteHtmlTemplate — kept local for the plain path) */
 
+/* Paste pictures: abiword fetches nothing from the net (it renders only
+ * file:// and data: sources), so every http(s) picture in the pasted rich
+ * content is downloaded HERE and embedded as a data URI. Same SSRF guard
+ * as the website screenshots: public http(s) hosts on standard ports
+ * only, image content only, 10 MB per picture, 12 MB total. Unloadable
+ * pictures are removed and reported in $pending. */
+function pasteEmbedImages(string $html, array &$pending): string
+{
+    if (!str_contains($html, '<img')) { return $html; }
+    $doc = new DOMDocument();
+    libxml_use_internal_errors(true);
+    $ok = $doc->loadHTML('<?xml encoding="utf-8"?>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING);
+    libxml_clear_errors();
+    if (!$ok) { return $html; }
+    $total = 0;
+    $dropped = 0;
+    foreach (iterator_to_array($doc->getElementsByTagName('img')) as $img) {
+        $src = trim((string)$img->getAttribute('src'));
+        if (preg_match('#^data:image/#i', $src)) {
+            $total += (int)(strlen($src) * 0.75); /* base64 → bytes approx */
+            continue;
+        }
+        if (!preg_match('#^(https?)://([^/:]+)(?::(\d+))?(/|$)#i', $src, $m)) {
+            $img->parentNode?->removeChild($img);
+            $dropped++;
+            continue;
+        }
+        $host = $m[2];
+        $port = $m[3] !== '' ? (int)$m[3] : (strtolower($m[1]) === 'https' ? 443 : 80);
+        if (!in_array($port, [80, 443], true) || !preg_match('/^[A-Za-z0-9.\-]+$/', $host)) {
+            $img->parentNode?->removeChild($img);
+            $dropped++;
+            continue;
+        }
+        /* a literal IP address must be public right away; hostnames are
+         * checked via their resolved addresses below */
+        if (filter_var($host, FILTER_VALIDATE_IP)
+                && !filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            $img->parentNode?->removeChild($img);
+            $dropped++;
+            continue;
+        }
+        $ips = @gethostbynamel($host) ?: [];
+        foreach (@dns_get_record($host, DNS_AAAA) ?: [] as $aaaa) {
+            if (!empty($aaaa['ipv6'])) { $ips[] = $aaaa['ipv6']; }
+        }
+        $bad = !$ips;
+        foreach ($ips as $ip) {
+            if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) { $bad = true; }
+        }
+        $data = null;
+        if (!$bad) {
+            /* stream with a hard cap so a huge file cannot fill the memory */
+            $ctx = stream_context_create(['http' => [
+                'timeout' => 12,
+                'max_redirects' => 3,
+                'header' => "User-Agent: hdfepp-paste-image\r\n",
+            ]]);
+            $stream = @fopen($src, 'rb', false, $ctx);
+            $buf = '';
+            if ($stream) {
+                while (!feof($stream)) {
+                    $chunk = (string)fread($stream, 65536);
+                    $buf .= $chunk;
+                    if (strlen($buf) > 10 * 1024 * 1024) { $buf = ''; break; }
+                }
+                fclose($stream);
+            }
+            $data = $buf !== '' && strlen($buf) > 128 ? $buf : null;
+        }
+        $mime = '';
+        if ($data !== null) {
+            /* trust the bytes, not the sender: real image? which type? */
+            if (function_exists('getimagesizefromstring')) {
+                $info = @getimagesizefromstring($data);
+                $mime = is_array($info) && !empty($info['mime']) ? $info['mime'] : '';
+            }
+            if (!preg_match('#^image/(png|jpe?g|gif|webp|bmp)$#i', $mime)) { $data = null; }
+        }
+        if ($data === null) {
+            $img->parentNode?->removeChild($img);
+            $dropped++;
+            continue;
+        }
+        $total += strlen($data);
+        if ($total > 12 * 1024 * 1024) { /* document gets too heavy */
+            $img->parentNode?->removeChild($img);
+            $dropped++;
+            continue;
+        }
+        $img->setAttribute('src', 'data:' . strtolower($mime) . ';base64,' . base64_encode($data));
+    }
+    if ($dropped > 0) {
+        $pending[] = $dropped === 1
+            ? 'one picture in the pasted content could not be embedded'
+            : $dropped . ' pictures in the pasted content could not be embedded';
+    }
+    $out = $doc->saveHTML($doc->getElementsByTagName('body')->item(0) ?: $doc->documentElement);
+    $out = preg_replace('#^<body>|</body>$#', '', trim((string)$out));
+    return trim((string)$out);
+}
+
 /* ---------- kind detection ---------- */
 /* html/htm stay unprocessed: they are shown in a sandboxed iframe in the
  * display area ("pull html"), not converted to PDF */
@@ -351,7 +477,7 @@ if ($ext === 'html' || $ext === 'htm') {
 
 /* ---------- documents become PDFs (abiword) ---------- */
 $pdfPath = null;
-$pending = [];
+$pending = $pasteImgPending ?? [];
 if ($kind === 'document') {
     $pdfPath = $dir . '/' . $token . '-converted.pdf';
     [$code, $out] = runCmd([ABIWORD_BIN, '--to=pdf', '-o', $pdfPath, $stored]);
