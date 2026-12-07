@@ -261,12 +261,20 @@ $(function(){
     );
     return m ? m[1] : null;
   }
-  /* Same recording under two namings (server token vs. versioned filename)? */
+  /* Same recording under two namings (server token vs. versioned filename)?
+   * Only recording namings may collide — two different uploads may well
+   * share a display name and must stay two grid items. */
+  function attIsRecToken(s) {
+    return !!s && /^[0-9]{8}-[0-9]{6}-[av]-[0-9a-f]{6,}$/.test(String(s));
+  }
   function attRecSame(a, b) {
     if (!a || !b) { return false; }
-    if (a === b) { return true; }
+    if (a === b) { return attIsRecToken(a); }          /* bare token twice */
     var ta = attRecToken(a), tb = attRecToken(b);
-    if (ta === b || a === tb) { return true; }
+    /* bare token vs. its versioned recording name */
+    if (attIsRecToken(a) && tb !== null) { return a === tb; }
+    if (attIsRecToken(b) && ta !== null) { return b === ta; }
+    /* two versioned names of the same recording (original vs. shortened) */
     return ta !== null && tb !== null && ta === tb;
   }
   /* Same stored file under two names (e.g. a draft item saved before the
