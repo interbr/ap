@@ -320,9 +320,11 @@ $(function(){
         $wqTa.val(r.text).change();
         wqDirty = true;
       }
-      /* the question bearer's media extras (e.g. replay volume) */
-      if (r.media && typeof r.media.volume === 'number') {
-        setPlayerVolume(r.media.volume);
+      /* the question bearer's media extras: default volume + per-file
+       * volumes (keyed r:<token> / u:<stored file>) */
+      if (r.media) {
+        if (r.media.files && typeof r.media.files === 'object') { attFileVolumes = r.media.files; }
+        if (typeof r.media.volume === 'number') { setPlayerVolume(r.media.volume); }
       }
       $.each(r.items || [], function (i, s) {
         /* defensive dedupe: a draft may already carry the same recording
@@ -405,10 +407,11 @@ $(function(){
       if (!d || !d.ok) { return; }
       /* the "question is sent" marker decides about upload permission */
       attSetUploadPermission(d.uploadAllowed !== false);
-      /* the question bearer's media extras (e.g. replay volume) as the
-       * starting level for the answering agent's players */
-      if (d.media && typeof d.media.volume === 'number') {
-        setPlayerVolume(d.media.volume);
+      /* the question bearer's media extras: default volume + per-file
+       * volumes as the starting levels for the answering agent's players */
+      if (d.media) {
+        if (d.media.files && typeof d.media.files === 'object') { attFileVolumes = d.media.files; }
+        if (typeof d.media.volume === 'number') { setPlayerVolume(d.media.volume); }
       }
       $.each(d.items || [], function (i, s) {
         var it = attAdd({
@@ -595,12 +598,32 @@ $(function(){
   /* ---------- Full width audio player with prominent speed settings ---------- */
   var SPEEDS = [0.75, 1, 1.5, 2, 2.5, 3];
 
-  /* One shared volume level for all replays; every player starts there.
-   * The question bearer's setting is stored on the server in the media
-   * extras (uploads/<id>/mediaextras.json, read back by
-   * questionassentin-reader.php) and recalled with the question. */
+  /* One shared DEFAULT volume for replays; every player starts there.
+   * On top of that each file can carry its OWN volume, stored per file on
+   * the server (mediaextras.json: {"volume": default, "files": {key: v}}).
+   * The key is stable across recall: recordings "r:<token>", uploads
+   * "u:<stored file>". The question bearer's settings are stored on the
+   * server (mediasettings.php) and recalled with the question. */
   var playerVolume = 1;
+  var attFileVolumes = {};
   var playerVolumeSaveTimer = null;
+
+  function attVolumeKey(item) {
+    if (!item) { return null; }
+    var vsrc = (item.versions && (item.versions.original || item.versions.shortened)) || item.src || '';
+    var m = String(vsrc).match(/[?&]f=([^&]+)/);   /* recording: token */
+    if (m) {
+      return 'r:' + decodeURIComponent(m[1].replace(/\+/g, '%20'))
+        .replace(/-(original|shortened)\.[A-Za-z0-9]+$/i, '');
+    }
+    m = String(vsrc).match(/[?&]p=([^&]+)/);       /* upload: stored file */
+    if (m) { return 'u:' + decodeURIComponent(m[1].replace(/\+/g, '%20')); }
+    return null;
+  }
+  function attVolumeFor(item) {
+    var k = attVolumeKey(item);
+    return (k && typeof attFileVolumes[k] === 'number') ? attFileVolumes[k] : playerVolume;
+  }
 
   function attSavePlayerVolume() {
     if (ATT_CONTEXT !== 'write') { return; } /* the bearer's setting only */
@@ -608,6 +631,16 @@ $(function(){
     playerVolumeSaveTimer = setTimeout(function () {
       playerVolumeSaveTimer = null;
       $.post(ATT_BASE + 'mediasettings.php', { volume: playerVolume })
+        .fail(function () { /* closed or offline: keep the local level */ });
+    }, 600);
+  }
+  function attSaveFileVolume(key, v) {
+    if (ATT_CONTEXT !== 'write') { return; }
+    if (playerVolumeSaveTimer) { clearTimeout(playerVolumeSaveTimer); }
+    playerVolumeSaveTimer = setTimeout(function () {
+      playerVolumeSaveTimer = null;
+      $.post(ATT_BASE + 'mediasettings.php',
+        { volume: playerVolume, key: key, filevolume: v })
         .fail(function () { /* closed or offline: keep the local level */ });
     }, 600);
   }
@@ -620,16 +653,37 @@ $(function(){
     });
     attSavePlayerVolume();
   }
+  /* the volume of ONE file: applies to all of its players (mini + display)
+   * and is stored per file on the server */
+  function attSetFileVolume(item, v) {
+    v = Math.max(0, Math.min(1, Number(v) || 0));
+    playerVolume = v; /* new files start at the last used level */
+    var k = attVolumeKey(item);
+    if (!k) { setPlayerVolume(v); return; }
+    attFileVolumes[k] = v;
+    $.each(attLiveMedia, function (i, m) {
+      if (m._attVolKey === k) { try { m.volume = v; } catch (e) {} }
+    });
+    $('.pVol, .attMiniVol').each(function () {
+      if (this._attVolKey !== k) { return; }
+      this.value = Math.round(v * 100);
+      $(this).siblings('.pVolPct, .attMiniVolPct').text(Math.round(v * 100) + '%');
+    });
+    attSaveFileVolume(k, v);
+  }
 
-  function makeVolumeControl(media) {
+  function makeVolumeControl(media, item) {
     var $wrap = $('<span class="pVolWrap"></span>');
     $wrap.append('<span class="pVolIcon">🔊</span>');
+    var v0 = attVolumeFor(item);
     var $slider = $('<input type="range" class="pVol" min="0" max="100" title="Volume">')
-      .val(Math.round(playerVolume * 100));
-    media.volume = playerVolume;
-    $slider.on('input', function () { setPlayerVolume(this.value / 100); });
+      .val(Math.round(v0 * 100));
+    media.volume = v0;
+    media._attVolKey = attVolumeKey(item); /* per-file volume binding */
+    $slider[0]._attVolKey = media._attVolKey;
+    $slider.on('input', function () { attSetFileVolume(item, this.value / 100); });
     $wrap.append($slider);
-    $wrap.append($('<span class="pVolPct"></span>').text(Math.round(playerVolume * 100) + '%'));
+    $wrap.append($('<span class="pVolPct"></span>').text(Math.round(v0 * 100) + '%'));
     return $wrap;
   }
 
@@ -844,8 +898,13 @@ $(function(){
    * switching attachments pauses the previous one. */
   var attLiveMedia = [];
   var attOfficeZoom = 1;   /* current Collabora editor scale (1 = 100%) */
-  function attRegisterMedia(el) {
+  function attRegisterMedia(el, item) {
     if (!el) { return; }
+    /* per-file volume binding: the element starts at its file's level */
+    if (item) {
+      el._attVolKey = attVolumeKey(item);
+      try { el.volume = attVolumeFor(item); } catch (e) {}
+    }
     attLiveMedia.push(el);
     if (attLiveMedia.length > 40) { attLiveMedia = attLiveMedia.slice(-20); }
     $(el).on('play.attmedia', function () {
@@ -1226,7 +1285,7 @@ $(function(){
     } else if (item.kind === 'video') {
       if (item.src) {
         var $v = $('<video class="attCellVideo" muted playsinline preload="metadata"></video>').prop('src', item.src);
-        attRegisterMedia($v[0]);
+        attRegisterMedia($v[0], item);
         var $badge = $('<button type="button" class="attVideoBadge" title="Play here">▶</button>');
         $badge.on('click', function (e) {
           e.stopPropagation();
@@ -1320,7 +1379,7 @@ $(function(){
     var $time = $('<div class="attMiniTime">0:00</div>');
     var $seek = $('<input type="range" class="attMiniSeek" min="0" max="1000" value="0">');
     var audio = new Audio(item.src);
-    attRegisterMedia(audio);
+    attRegisterMedia(audio, item);
     $btn.on('click', function (e) {
       e.stopPropagation();
       if (audio.paused) { audio.play(); } else { audio.pause(); }
@@ -1342,12 +1401,14 @@ $(function(){
       if (isFinite(audio.duration)) { audio.currentTime = this.value / 1000 * audio.duration; }
     });
     var $vol = $('<input type="range" class="attMiniVol" min="0" max="100" title="Volume">')
-      .val(Math.round(playerVolume * 100));
-    audio.volume = playerVolume;
-    $vol.on('input', function () { setPlayerVolume(this.value / 100); });
+      .val(Math.round(attVolumeFor(item) * 100));
+    audio.volume = attVolumeFor(item);
+    audio._attVolKey = attVolumeKey(item); /* per-file volume binding */
+    $vol[0]._attVolKey = audio._attVolKey;
+    $vol.on('input', function () { attSetFileVolume(item, this.value / 100); });
     $vol.on('click', function (e) { e.stopPropagation(); });
     $p.append($btn, $time, $seek, $vol,
-      $('<span class="attMiniVolPct"></span>').text(Math.round(playerVolume * 100) + '%'));
+      $('<span class="attMiniVolPct"></span>').text(Math.round(attVolumeFor(item) * 100) + '%'));
     return $p;
   }
 
@@ -1898,7 +1959,7 @@ $(function(){
     if (isVideo) { $box.append($('<div class="attVideoFrame"></div>').append($media)); }
     else { $box.append($media); }
     $box.append($seek,
-      $('<div class="pRow pControls"></div>').append($play, $time, makeVolumeControl(media), $speedRow));
+      $('<div class="pRow pControls"></div>').append($play, $time, makeVolumeControl(media, item), $speedRow));
     if (versions.shortened || item.processing) { $box.append($versionRow); }
     $wrap.append($box);
 
