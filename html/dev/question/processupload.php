@@ -48,7 +48,8 @@ if (qaUploadBlocked($safeID)) {
 }
 $pasteText = $_POST['pastetext'] ?? null;
 $isPaste = is_string($pasteText) && trim($pasteText) !== '';
-if (!$isPaste && (!isset($_FILES['upload']) || !is_uploaded_file($_FILES['upload']['tmp_name'] ?? ''))) {
+$hasShot = trim((string)($_POST['shoturl'] ?? '')) !== '';
+if (!$isPaste && !$hasShot && (!isset($_FILES['upload']) || !is_uploaded_file($_FILES['upload']['tmp_name'] ?? ''))) {
     respond(400, ['ok' => false, 'error' => 'No upload received']);
 }
 $upload = $_FILES['upload'] ?? null;
@@ -56,10 +57,10 @@ if ($isPaste) {
     if (mb_strlen($pasteText) > 512 * 1024) {
         respond(413, ['ok' => false, 'error' => 'The pasted text is too long (max 512 KB)']);
     }
-} elseif (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-    respond(400, ['ok' => false, 'error' => 'The upload failed (code ' . (int)$upload['error'] . ')']);
+} elseif (!$hasShot && (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK)) {
+    respond(400, ['ok' => false, 'error' => 'The upload failed (code ' . (int)($upload['error'] ?? 0) . ')']);
 }
-if (!$isPaste && (($upload['size'] ?? 0) <= 0 || ($upload['size'] ?? 0) > 128 * 1024 * 1024)) {
+if (!$isPaste && !$hasShot && (($upload['size'] ?? 0) <= 0 || ($upload['size'] ?? 0) > 128 * 1024 * 1024)) {
     respond(413, ['ok' => false, 'error' => 'The file is empty or larger than 128 MB']);
 }
 
@@ -87,6 +88,42 @@ chmod($dir, 0775);
 
 $token = gmdate('Ymd-His') . '-' . bin2hex(random_bytes(4));
 
+/* ---------- website screenshot: full-page shot of a URL ----------
+ * The paste box accepts a website address; puppeteer (Chrome for Testing,
+ * outside the webroot in /var/www/data_hdfepp.io/shotter) renders the WHOLE
+ * page and the PNG joins the grid like an uploaded image. Only public
+ * http(s) addresses on standard ports are allowed: the question bearer must
+ * not be able to make the server screenshot internal hosts (SSRF). */
+$shotUrl = trim((string)($_POST['shoturl'] ?? ''));
+$isShot = $shotUrl !== '';
+if ($isShot) {
+    $shotHost = (string)parse_url($shotUrl, PHP_URL_HOST);
+    $shotScheme = strtolower((string)parse_url($shotUrl, PHP_URL_SCHEME));
+    if (!$shotHost || !in_array($shotScheme, ['http', 'https'], true)
+            || !preg_match('/^[A-Za-z0-9.\-]+$/', $shotHost)) {
+        respond(400, ['ok' => false, 'error' => 'That is not a usable website address']);
+    }
+    $shotPort = parse_url($shotUrl, PHP_URL_PORT);
+    if ($shotPort !== null && !in_array((int)$shotPort, [80, 443], true)) {
+        respond(400, ['ok' => false, 'error' => 'Only websites on standard ports (80/443) can be screenshot']);
+    }
+    $shotIps = @gethostbynamel($shotHost) ?: [];
+    foreach (@dns_get_record($shotHost, DNS_AAAA) ?: [] as $aaaa) {
+        if (!empty($aaaa['ipv6'])) { $shotIps[] = $aaaa['ipv6']; }
+    }
+    if (!$shotIps) {
+        respond(400, ['ok' => false, 'error' => 'The website address could not be resolved']);
+    }
+    foreach ($shotIps as $ip) {
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            error_log('processupload: screenshot refused, private address for ' . $shotHost);
+            respond(400, ['ok' => false, 'error' => 'Only public websites can be screenshot']);
+        }
+    }
+    $safeName = preg_replace('/[^A-Za-z0-9._-]/', '_', $shotHost) . '-screenshot.png';
+    $ext = 'png';
+}
+
 /* ---------- pasted text becomes a styled document (html -> abiword -> pdf) ---------- */
 if ($isPaste) {
     $safeName .= '.html';
@@ -96,6 +133,24 @@ if ($isPaste) {
     if (@file_put_contents($stored, $html) === false) {
         error_log('processupload: cannot write pasted text to ' . $stored);
         respond(500, ['ok' => false, 'error' => 'The pasted text could not be stored']);
+    }
+    chmod($stored, 0664);
+} elseif ($isShot) {
+    $stored = $dir . '/' . $token . '-' . $safeName;
+    $chrome = SHOTTER_DIR . '/chrome/linux-158.0.8127.91/chrome-linux64/chrome';
+    $cmd = 'SHOT_CHROME=' . escapeshellarg($chrome)
+        . ' HOME=' . escapeshellarg('/tmp')
+        . ' SHOT_TIMEOUT_MS=60000 ' . escapeshellarg(NODE_BIN) . ' ' . escapeshellarg(SHOTTER_DIR . '/shot.js')
+        . ' ' . escapeshellarg($shotUrl) . ' ' . escapeshellarg($stored) . ' 2>&1';
+    exec($cmd, $shotOut, $shotCode);
+    $shotRes = json_decode((string)end($shotOut), true);
+    if (!is_file($stored) || !is_array($shotRes) || empty($shotRes['ok'])) {
+        @unlink($stored);
+        @file_put_contents(SHOTTER_DIR . '/last-error.log', gmdate('c') . "\ncmd: $cmd\nout: "
+            . implode("\n", $shotOut) . "\n", FILE_APPEND);
+        error_log('processupload: screenshot failed for ' . $shotUrl . ': ' . implode(' ', $shotOut));
+        respond(502, ['ok' => false, 'error' => 'The website could not be screenshot'
+            . (!empty($shotRes['error']) ? ': ' . mb_substr((string)$shotRes['error'], 0, 140) : '.')]);
     }
     chmod($stored, 0664);
 } else {

@@ -8,6 +8,9 @@ declare(strict_types=1);
  */
 define('RECORDINGS_DIR', '/var/www/data_hdfepp.io/recordings');
 define('UPLOADS_DIR', '/var/www/data_hdfepp.io/uploads');
+/* full-page website screenshots: puppeteer + Chrome for Testing */
+define('SHOTTER_DIR', '/var/www/data_hdfepp.io/shotter');
+define('NODE_BIN', '/usr/bin/node'); /* absolute: php-fpm's PATH is minimal */
 define('FFMPEG_BIN', '/usr/bin/ffmpeg');
 define('FFPROBE_BIN', '/usr/bin/ffprobe');
 define('WHISPER_BIN', '/var/www/data_hdfepp.io/whisper.cpp/build/bin/whisper-cli');

@@ -2044,25 +2044,68 @@ $(function(){
     });
     this.value = '';
   });
+  /* A website address: the link joins the grid right away, and the server
+   * takes a full-page screenshot of the site (puppeteer/Chrome) which
+   * arrives as an image attachment. */
+  function attAddLinkAndShot(url) {
+    attAdd({ name: url.replace(/^https?:\/\//i, '').slice(0, 40), src: url, kind: 'link' });
+    if (!ATT_CAN_UPLOAD) { return; }
+    var item = attAdd({ name: url.replace(/^https?:\/\//i, '').slice(0, 60), kind: 'image', processing: true });
+    var fd = new FormData();
+    fd.append('shoturl', url);
+    $.ajax({
+      type: 'POST',
+      url: ATT_BASE + 'processupload.php',
+      data: fd,
+      processData: false,
+      contentType: false,
+      dataType: 'json',
+      success: function (res) { attApplyProcessed(item, res); },
+      error: function () {
+        item.processing = false;
+        item.pending = ['the website could not be screenshot (server error)'];
+        renderAttGrid();
+      }
+    });
+  }
+
   /* Clipboard paste inside the attachment area: pictures, videos and other
-   * files go straight to processing; text can be pasted into the field. */
+   * files go straight to processing; PASTED TEXT is processed immediately
+   * (styled document) — no button press needed. A plain URL also triggers
+   * the full-page website screenshot. */
   function handlePasteFiles(e) {
-    var files = e.originalEvent && e.originalEvent.clipboardData && e.originalEvent.clipboardData.files;
+    var oe = e.originalEvent;
+    var files = oe && oe.clipboardData && oe.clipboardData.files;
     if (files && files.length) {
       e.preventDefault();
       $.each(files, function (i, f) { processUploadFile(f); });
+      return true;
+    }
+    var text = oe && oe.clipboardData ? oe.clipboardData.getData('text/plain') : '';
+    if (text && $.trim(text)) {
+      e.preventDefault();
+      var t = $.trim(text);
+      if (/^https?:\/\/\S+$/i.test(t)) { attAddLinkAndShot(t); }
+      else { processPasteText(t); }
+      $('#uploadPaste').val('');
       return true;
     }
     return false;
   }
   $('#uploadPaste').on('paste', handlePasteFiles);
   $('#uploadDrop').on('paste', handlePasteFiles);
+  /* Enter in the paste box acts like the "Paste in" button */
+  $('#uploadPaste').on('keydown', function (e) {
+    if (e.key !== 'Enter') { return; }
+    e.preventDefault();
+    $('#uploadPasteBtn').trigger('click');
+  });
 
   $('#uploadPasteBtn').on('click', function () {
     var v = $.trim($('#uploadPaste').val());
     if (!v) { return false; }
     if (/^https?:\/\/\S+$/i.test(v)) {
-      attAdd({ name: v.replace(/^https?:\/\//i, '').slice(0, 40), src: v, kind: 'link' });
+      attAddLinkAndShot(v);
     } else {
       /* styled document instead of unformatted paste */
       processPasteText(v);
