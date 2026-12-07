@@ -67,8 +67,12 @@ $ATT_BASE = isset($ATT_BASE) ? (string)$ATT_BASE : '';
         <div id="attToolboxRow" class="attToolboxRow" style="display:none"></div>
 
         <div id="attAnnoBox" class="attAnnoBox" style="display:none">
-          <div class="attAnnoLabel">Annotation space:<?php if ($ATT_CTX === 'answer'): ?> <span class="attAnnoRo">(read-only — the question bearer annotates)</span><?php endif; ?></div>
-          <textarea id="attAnnoText" rows="3" placeholder="Notes about this attachment …"<?php if ($ATT_CTX === 'answer'): ?> readonly<?php endif; ?>></textarea>
+          <div class="attAnnoLabel">Annotation space:</div>
+<?php if ($ATT_CTX === 'answer'): ?>
+          <div id="attAnnoText" class="attAnnoPlain"></div>
+<?php else: ?>
+          <textarea id="attAnnoText" rows="3" placeholder="Notes about this attachment …"></textarea>
+<?php endif; ?>
         </div>
 
         <div id="attGrid" class="attGrid"></div>
@@ -2405,7 +2409,7 @@ $(function(){
     }
 
     /* Annotation space below every attachment */
-    $('#attAnnoText').val(item.note || '');
+    attSetNote(item);
     $anno.show();
   }
 
@@ -2640,8 +2644,18 @@ $(function(){
     }
   }
 
-  /* Annotation space: saved on the attachment while typing, and
-   * immediately on leaving the textarea (click outside) */
+  /* Annotation space: in the write zone an editable textarea, saved while
+   * typing and on leaving it; in the answer zone plain text only — the
+   * note itself or "No annotations" */
+  function attSetNote(item) {
+    var note = (item && item.note) || '';
+    if (ATT_CONTEXT === 'answer') {
+      $('#attAnnoText').text(note ? note : 'No annotations');
+    } else {
+      $('#attAnnoText').val(note);
+    }
+  }
+  if (ATT_CONTEXT === 'write') {
   $('#attAnnoText').on('input', function () {
     var id = $('#attDisplayArea').data('attId');
     var item = id === null ? null : attById(id);
@@ -2657,6 +2671,7 @@ $(function(){
       attSaveNote(item, true);
     }
   });
+  }
 
   /* Custom media player for the display area — audio and video — with the
    * prominent speed settings up to 3×, the Original⇄Shortened switch and
@@ -2952,7 +2967,7 @@ $(function(){
         .text('This .html file is not loaded automatically. Type "pull html" + Enter (or OK), or grab the duck on the left and drag it into the pond on the right — it loads into the isolated frame the moment the duck reaches the water. Its own scripts run, but it has no access to this page, your cookies or storage.')];
     if (attIsSuperfile(item)) { $phBits.push(attSuperLegend()); }
     $area.empty().data('attId', item.id).append($phBits);
-    $('#attAnnoText').val(item.note || '');
+    attSetNote(item);
     $('#attAnno').show();
   }
   /* superfiles: uploaded .html containers — what is dropped into them
@@ -2980,7 +2995,7 @@ $(function(){
         .prop('src', item.src || '')];
     if (attIsSuperfile(item)) { $frameBits.push(attSuperLegend()); }
     $area.empty().data('attId', item.id).append($frameBits);
-    $('#attAnnoText').val(item.note || '');
+    attSetNote(item);
     $('#attAnno').show();
   }
   function attPullHtml() {
