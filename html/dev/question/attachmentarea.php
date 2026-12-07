@@ -396,6 +396,11 @@ $(function(){
       attApplyServerStamps(r.media, attItems);
       attApplyServerNotes(r.media, attItems);
       renderAttGrid();
+      /* the item shown in the display area (the latest media) reloads its
+       * media settings — stamps, note and per-file volume are visible
+       * right away, not only after the next click */
+      var curId = $('#attDisplayArea').data('attId');
+      if (curId !== null && curId !== undefined && attById(curId)) { attDisplay(curId); }
       if (recalled || overlaid || wqDirty) {
         $('<div class="textdiv" id="wqDraftNotice"></div>')
           .text('Unsent question recalled — basis from the server (questionassentin reader)'
@@ -476,6 +481,9 @@ $(function(){
       attApplyServerStamps(d.media, attItems);
       attApplyServerNotes(d.media, attItems);
       renderAttGrid();
+      /* the shown item reloads its media settings right away */
+      var curId = $('#attDisplayArea').data('attId');
+      if (curId !== null && curId !== undefined && attById(curId)) { attDisplay(curId); }
     });
   })();
 
@@ -1289,10 +1297,20 @@ $(function(){
     var $audio = $('<button type="button" class="attTemplateBtn">Audio</button>');
     var $video = $('<button type="button" class="attTemplateBtn">Video</button>');
     var $desktop = $('<button type="button" class="attTemplateBtn" title="Record the screen, a window or a browser tab">Desktop</button>');
+    var $upload = $('<button type="button" class="attTemplateBtn" title="Jump up to the upload area">Upload</button>');
     var $create = $('<button type="button" class="attTemplateBtn">Create</button>');
     $audio.on('click', function (e) { e.stopPropagation(); showPanel('mediaAudioPanel'); return false; });
     $video.on('click', function (e) { e.stopPropagation(); showPanel('mediaVideoPanel'); return false; });
     $desktop.on('click', function (e) { e.stopPropagation(); showPanel('mediaDesktopPanel'); return false; });
+    $upload.on('click', function (e) {
+      e.stopPropagation();
+      var el = document.getElementById('mediaUploadPanel');
+      if (!el) { return false; }
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $(el).addClass('attJumpTarget');
+      setTimeout(function () { $(el).removeClass('attJumpTarget'); }, 1700);
+      return false;
+    });
     $create.on('click', function (e) {
       e.stopPropagation();
       $row.hide();
@@ -1318,7 +1336,7 @@ $(function(){
       return false;
     });
     $menu.append($close);
-    $row.append($audio, $video, $desktop, $create);
+    $row.append($audio, $video, $desktop, $upload, $create);
     $cell.append($title, $row, $menu);
     return $cell;
   }

@@ -1610,6 +1610,16 @@ textarea {
     color: #fff;
 }
 
+/* "Upload" jump from the template cell: the upload area glows briefly */
+.attJumpTarget {
+    animation: attJumpGlow 1.6s ease;
+}
+
+@keyframes attJumpGlow {
+    0%, 100% { box-shadow: none; }
+    25%, 65% { box-shadow: 0 0 0 3px rgba(26, 111, 196, 0.45); }
+}
+
 /* Create menu: Writer, Calc, Impress, Draw + close, 2-col grid so it fits */
 .attAppMenu.attTemplateRow {
     display: grid;
