@@ -1820,29 +1820,62 @@ $(function(){
         .attr('title', stamp.label + ' (' + used + '/' + ATT_STAMP_MAX + ' placed'
           + (full ? ' — full: click a placed stamp on the picture to remove one' : '') + ')');
       if (full) { $tool.addClass('attToolMax').prop('disabled', true); }
-      $tool.on('mousedown', function (e) {
-        e.preventDefault();
+      /* touch grabs the symbol on the FIRST touch: the ghost jumps under
+       * the finger immediately and follows it (pointer events cover mouse,
+       * touch and pen; the touch fallback keeps old browsers working) */
+      function grabStamp(e) {
+        e.preventDefault(); /* the finger grabs the stamp, not the page */
         if (attStampCount(item, stamp.type) >= ATT_STAMP_MAX) { return false; }
-        startStampDrag(stamp, item);
+        startStampDrag(stamp, item, e);
         return false;
-      });
+      }
+      if (window.PointerEvent) {
+        $tool.on('pointerdown', grabStamp);
+      } else {
+        $tool.on('mousedown', grabStamp);
+        $tool[0].addEventListener('touchstart', grabStamp, { passive: false });
+      }
       $tb.append($tool);
     });
   }
-  function startStampDrag(stamp, item) {
+  function startStampDrag(stamp, item, startEvent) {
     var $ghost = $('<div class="attStampGhost"></div>').text(stamp.glyph).appendTo('body');
     /* the ghost sits centred on the pointer — exactly where the stamp lands;
      * position:fixed needs viewport coordinates (clientX/clientY) */
     $ghost.css({ left: 0, top: 0 });
-    function move(e) { $ghost.css({ left: e.clientX, top: e.clientY }); }
+    function evPos(e) {
+      /* pointer/mouse events carry the position directly; legacy touch
+       * events on the drag listeners report it in touches */
+      var t = (e.touches && e.touches.length) ? e.touches[0] : e;
+      return { cx: t.clientX, cy: t.clientY, px: t.pageX, py: t.pageY };
+    }
+    function move(e) {
+      var p = evPos(e);
+      if (typeof p.cx === 'number') { $ghost.css({ left: p.cx, top: p.cy }); }
+      if (e.cancelable) { e.preventDefault(); }
+    }
+    function detach() {
+      if (window.PointerEvent) {
+        document.removeEventListener('pointermove', move, false);
+        document.removeEventListener('pointerup', up, false);
+        document.removeEventListener('pointercancel', up, false);
+      } else {
+        document.removeEventListener('mousemove', move, false);
+        document.removeEventListener('mouseup', up, false);
+        document.removeEventListener('touchmove', move);
+        document.removeEventListener('touchend', up, false);
+        document.removeEventListener('touchcancel', up, false);
+      }
+    }
     function up(e) {
-      $(document).off('mousemove', move).off('mouseup', up);
+      detach();
       $ghost.remove();
+      var p = evPos(e);
       var $box = $('#attDisplayArea .attPicBox');
       if (!$box.length) { return; }
       var off = $box.offset();
-      var x = (e.pageX - off.left) / $box.width() * 100;
-      var y = (e.pageY - off.top) / $box.height() * 100;
+      var x = (p.px - off.left) / $box.width() * 100;
+      var y = (p.py - off.top) / $box.height() * 100;
       if (x < 0 || x > 100 || y < 0 || y > 100) { return; }
       if (attStampCount(item, stamp.type) >= ATT_STAMP_MAX) { return; }
       item.stamps.push({
@@ -1853,7 +1886,22 @@ $(function(){
       });
       attDisplay(item.id);
     }
-    $(document).on('mousemove', move).on('mouseup', up);
+    if (window.PointerEvent) {
+      document.addEventListener('pointermove', move, false);
+      document.addEventListener('pointerup', up, false);
+      document.addEventListener('pointercancel', up, false);
+    } else {
+      document.addEventListener('mousemove', move, false);
+      document.addEventListener('mouseup', up, false);
+      document.addEventListener('touchmove', move, { passive: false });
+      document.addEventListener('touchend', up, false);
+      document.addEventListener('touchcancel', up, false);
+    }
+    /* grabbed on the first touch: the ghost starts under the finger */
+    if (startEvent) {
+      var p0 = evPos(startEvent);
+      if (typeof p0.cx === 'number') { $ghost.css({ left: p0.cx, top: p0.cy }); }
+    }
   }
 
   /* Annotation space: saved on the attachment while typing */

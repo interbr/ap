@@ -848,6 +848,7 @@ label.error {
     background: #fff;
     cursor: grab;
     padding: 0;
+    touch-action: none; /* a touch GRABS the stamp — the page must not scroll away */
 }
 
 .attTool:active {
