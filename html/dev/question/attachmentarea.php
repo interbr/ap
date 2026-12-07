@@ -2192,6 +2192,8 @@ $(function(){
     var item = attById(id);
     /* switching the shown attachment always stops the previous playback */
     attPauseAllMedia();
+    /* a click-armed symbol belongs to the attachment being left */
+    if (attArmedStamp) { attArmedStamp.$tool.removeClass('attToolArmed'); attArmedStamp = null; }
     var $area = $('#attDisplayArea').empty().data('attId', item ? id : null);
     var $tb = $('#attToolboxRow').empty().hide();
     var $anno = $('#attAnnoBox');
@@ -2235,6 +2237,7 @@ $(function(){
         }
         $picBox.append($st);
       });
+      attBindStampPlacement($picBox, item);
       $area.append($picBox);
     } else if (item.kind === 'text') {
       $area.append($('<div class="attDisplayText"></div>').text(item.text || ''));
@@ -2526,6 +2529,7 @@ $(function(){
       var $img = $('<img class="attPageImg" alt="">').prop('src', pageSrc);
       var $box = $('<div class="attPageBox attPicBox"></div>').append($img);
       $curBox = $box;
+      attBindStampPlacement($box, item);
       $view.append($box);
 
       /* stamps on this page */
@@ -2615,7 +2619,58 @@ $(function(){
         $tool.on('mousedown', grabStamp);
         $tool[0].addEventListener('touchstart', grabStamp, { passive: false });
       }
+      /* click-click fallback: when the drag gesture fails on a device,
+       * a simple click ARMS the symbol — the next click on the picture
+       * or page places it there. A drag that ended on the picture also
+       * fires on a fresh element, so a just-completed drop never arms. */
+      $tool.on('click', function (e) {
+        e.preventDefault();
+        if (Date.now() - attJustDropped < 600) { return false; }
+        if (!this.isConnected) { return false; }
+        if (attStampCount(item, stamp.type) >= ATT_STAMP_MAX) { return false; }
+        if (attArmedStamp) { attArmedStamp.$tool.removeClass('attToolArmed'); }
+        if (attArmedStamp && attArmedStamp.stamp === stamp && attArmedStamp.item === item) {
+          attArmedStamp = null; /* second click on the same tool disarms */
+        } else {
+          attArmedStamp = { stamp: stamp, item: item, $tool: $tool };
+          $tool.addClass('attToolArmed');
+        }
+        $('#attDisplayArea .attPicBox').css('cursor', attArmedStamp ? 'copy' : '');
+        return false;
+      });
       $tb.append($tool);
+    });
+  }
+  /* the armed symbol of the click-click fallback */
+  var attArmedStamp = null;
+  var attJustDropped = 0;
+  /* place a stamp at page-relative percent coordinates — shared by the
+   * drag drop and the click-click fallback; saves immediately */
+  function attPlaceStamp(stamp, item, x, y) {
+    if (x < 0 || x > 100 || y < 0 || y > 100) { return false; }
+    if (attStampCount(item, stamp.type) >= ATT_STAMP_MAX) { return false; }
+    item.stamps.push({
+      type: stamp.type, glyph: stamp.glyph,
+      x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10,
+      color: attCats[attActiveCat].color,
+      page: item._curPage || 0   /* document pages; 0 for plain pictures */
+    });
+    if (attArmedStamp) { attArmedStamp.$tool.removeClass('attToolArmed'); attArmedStamp = null; }
+    attSaveStamps(item);
+    attDisplay(item.id);
+    return true;
+  }
+  /* click-click fallback on the target: an armed symbol lands where the
+   * picture or page is clicked */
+  function attBindStampPlacement($box, item) {
+    $box.on('click', function (e) {
+      if (!attArmedStamp || attArmedStamp.item !== item) { return; }
+      e.stopPropagation();
+      var off = $(this).offset();
+      var x = (e.pageX - off.left) / $(this).width() * 100;
+      var y = (e.pageY - off.top) / $(this).height() * 100;
+      attPlaceStamp(attArmedStamp.stamp, item, x, y);
+      return false;
     });
   }
   function startStampDrag(stamp, item, startEvent) {
@@ -2656,16 +2711,9 @@ $(function(){
       var off = $box.offset();
       var x = (p.px - off.left) / $box.width() * 100;
       var y = (p.py - off.top) / $box.height() * 100;
-      if (x < 0 || x > 100 || y < 0 || y > 100) { return; }
-      if (attStampCount(item, stamp.type) >= ATT_STAMP_MAX) { return; }
-      item.stamps.push({
-        type: stamp.type, glyph: stamp.glyph,
-        x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10,
-        color: attCats[attActiveCat].color,
-        page: item._curPage || 0   /* document pages; 0 for plain pictures */
-      });
-      attSaveStamps(item);
-      attDisplay(item.id);
+      if (attPlaceStamp(stamp, item, x, y)) {
+        attJustDropped = Date.now(); /* the following click must not arm */
+      }
     }
     if (window.PointerEvent) {
       document.addEventListener('pointermove', move, false);
