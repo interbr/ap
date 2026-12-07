@@ -188,6 +188,11 @@ function qaGatherItems(string $safeID): array {
                     ? ['language' => (string)($meta['language'] ?? '?'), 'segments' => $meta['transcriptOriginal']]
                     : null,
                 'mediaBg' => $meta['mediaBg'] ?? null,
+                /* {percent, stage, startedAt} while the background worker
+                 * runs — the frontend shows the bar on a recalled question
+                 * before the first uploadstatus poll arrives */
+                'mediaProgress' => isset($meta['mediaProgress']) && is_array($meta['mediaProgress'])
+                    ? $meta['mediaProgress'] : null,
                 'pages' => !empty($meta['pages'])
                     ? array_map(static function (array $p): array {
                         /* the same relative page URLs the processupload

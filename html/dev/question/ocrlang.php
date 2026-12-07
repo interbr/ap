@@ -20,7 +20,9 @@ declare(strict_types=1);
 define('TESSDATA_DIR', '/var/www/data_hdfepp.io/tessdata');
 define('TESSDATA_URL', 'https://github.com/tesseract-ocr/tessdata_fast/raw/main');
 
-/** Curated main/relevant languages for the dropdown (tessdata_fast codes). */
+/** Curated main/relevant languages for the dropdown (tessdata_fast codes).
+ * Every entry has BOTH a tessdata_fast recognition model and an installed
+ * argos ->en translation pair — recognition and translation combined. */
 function ocrLanguageNames(): array
 {
     return [
@@ -31,6 +33,15 @@ function ocrLanguageNames(): array
         'ell' => 'Greek', 'hun' => 'Hungarian', 'ron' => 'Romanian', 'ara' => 'Arabic',
         'heb' => 'Hebrew', 'chi_sim' => 'Chinese (simplified)', 'jpn' => 'Japanese',
         'kor' => 'Korean', 'hin' => 'Hindi',
+        /* the second wave: each with an installed, TESTED argos ->en pair
+         * (az, bn, eo, ms, sw, tl install but this argostranslate/stanza
+         * build cannot load them — "Unsupported language" — so they stay
+         * out of the list until the library is upgraded) */
+        'bul' => 'Bulgarian', 'est' => 'Estonian', 'slk' => 'Slovak', 'slv' => 'Slovenian',
+        'lav' => 'Latvian', 'lit' => 'Lithuanian', 'vie' => 'Vietnamese', 'ind' => 'Indonesian',
+        'cat' => 'Catalan', 'eus' => 'Basque', 'fas' => 'Persian', 'gle' => 'Irish',
+        'glg' => 'Galician', 'kir' => 'Kyrgyz', 'sqi' => 'Albanian',
+        'tha' => 'Thai', 'urd' => 'Urdu', 'chi_tra' => 'Chinese (traditional)',
     ];
 }
 
@@ -52,6 +63,11 @@ function ocrToArgosCode(string $ocrCode): ?string
         'ces' => 'cs', 'swe' => 'sv', 'dan' => 'da', 'nor' => 'nb', 'fin' => 'fi',
         'ell' => 'el', 'hun' => 'hu', 'ron' => 'ro', 'ara' => 'ar', 'heb' => 'he',
         'chi_sim' => 'zh', 'jpn' => 'ja', 'kor' => 'ko', 'hin' => 'hi', 'eng' => 'en',
+        /* the second wave */
+        'bul' => 'bg', 'est' => 'et', 'slk' => 'sk', 'slv' => 'sl', 'lav' => 'lv',
+        'lit' => 'lt', 'vie' => 'vi', 'ind' => 'id', 'cat' => 'ca', 'eus' => 'eu',
+        'fas' => 'fa', 'gle' => 'ga', 'glg' => 'gl', 'kir' => 'ky', 'sqi' => 'sq',
+        'tha' => 'th', 'urd' => 'ur', 'chi_tra' => 'zt',
     ];
     return $map[strtolower($ocrCode)] ?? null;
 }

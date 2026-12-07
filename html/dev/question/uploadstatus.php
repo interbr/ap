@@ -67,6 +67,10 @@ if ($metaBg === 'running'
 echo json_encode([
     'ok' => true,
     'mediaBg' => $metaBg,
+    /* {percent, stage, startedAt} while the worker runs — the browser
+     * shows the bar and extrapolates the time left from it */
+    'mediaProgress' => isset($meta['mediaProgress']) && is_array($meta['mediaProgress'])
+        ? $meta['mediaProgress'] : null,
     'kind' => $meta['kind'] ?? null,
     'name' => $meta['name'] ?? null,
     'stored' => $rel,

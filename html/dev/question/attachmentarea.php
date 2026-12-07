@@ -420,7 +420,8 @@ $(function(){
       nextcloud: s.nextcloud, note: s.note, stamps: s.stamps,
       transcript: s.transcript, versions: s.versions,
       transcriptOriginal: s.transcriptOriginal || null,
-      mediaBg: s.mediaBg || null
+      mediaBg: s.mediaBg || null,
+      mediaProgress: s.mediaProgress || null
     });
     item.size = s.size || null;
     item.superfile = s.superfile === true;
@@ -597,7 +598,8 @@ $(function(){
             original: attPrefix(s.versions.original),
             shortened: attPrefix(s.versions.shortened)
           } : null,
-          mediaBg: s.mediaBg || null
+          mediaBg: s.mediaBg || null,
+          mediaProgress: s.mediaProgress || null
         });
         it.officeToken = s.officeToken || null;
         it.size = s.size || null;
@@ -1354,6 +1356,67 @@ $(function(){
     if ($('#attDisplayArea').data('attId') === item.id) { attDisplay(item.id); }
   }
 
+  /* ---------- background media progress (percent + time left) ----------
+   * uploadstatus.php serves {percent, stage, startedAt} while the worker
+   * runs. The polls arrive every 5 s; between them the last known rate
+   * runs on (capped), so the bar and the time-left move continuously. */
+  function attProgInfo(item) {
+    var p = item.mediaProgress;
+    if (!p || typeof p.percent !== 'number') { return null; }
+    var percent = p.percent, rate = 0;
+    var now = Date.now();
+    if (typeof p.startedAt === 'number' && p.startedAt > 0) {
+      var elapsed = Math.max(1, now / 1000 - p.startedAt);
+      rate = p.percent / elapsed; /* linear overall estimate */
+    }
+    /* smooth between the polls, but never cross into "done" */
+    if (item._progSeen && item._progSeen.percent <= p.percent) {
+      var dt = (now - item._progSeen.at) / 1000;
+      percent = Math.min(97, p.percent + rate * dt);
+    }
+    item._progSeen = { percent: p.percent, at: now };
+    var left = null;
+    if (rate > 0.0001 && percent < 97) { left = (100 - percent) / rate; }
+    function fmtSecs(s) {
+      s = Math.max(0, Math.round(s));
+      var m = Math.floor(s / 60);
+      return m > 0 ? m + ':' + ('0' + (s % 60)).slice(-2) + ' min' : s + ' s';
+    }
+    return {
+      percent: Math.round(percent),
+      stage: p.stage || 'processing',
+      left: left !== null ? '~' + fmtSecs(left) + ' left' : null
+    };
+  }
+  function attProgCell(item) {
+    var info = attProgInfo(item);
+    var $cell = $('<div class="attProcessing attProg"></div>');
+    if (!info) {
+      $cell.text('shortened + transcript: preparing in the background …');
+      return $cell;
+    }
+    $cell.append($('<div class="attProgBar"></div>')
+      .append($('<div class="attProgFill"></div>').css('width', info.percent + '%')));
+    $cell.append($('<div class="attProgText"></div>')
+      .text(info.percent + '% — ' + info.stage + (info.left ? ' — ' + info.left : '')));
+    return $cell;
+  }
+  /* live update without a full re-display: the grid re-renders (cheap),
+   * the player's "processing …" note is replaced in place — a running
+   * playback is never interrupted by the progress polls */
+  function attRenderProgress(item) {
+    renderAttGrid();
+    var inDisplay = $('#attDisplayArea').data('attId') === item.id;
+    if (!inDisplay) { return; }
+    var info = attProgInfo(item);
+    var $pending = $('#attDisplayArea .pVersionPending');
+    if ($pending.length) {
+      $pending.text(info
+        ? 'Shortened (no pauses) — ' + info.percent + '% — ' + info.stage
+        : 'Shortened (no pauses) — processing …');
+    }
+  }
+
   /* ---------- background media processing (uploaded audio/video) ----------
    * processupload.php answers right away; uploadmediabg.php (detached
    * worker) builds the shortened version and both whisper timelines. The
@@ -1369,7 +1432,13 @@ $(function(){
       }
       $.getJSON(ATT_BASE + 'uploadstatus.php?p=' + m[1]).done(function (s) {
         if (!s || !s.ok) { return; }
-        if (s.mediaBg === 'pending' || s.mediaBg === 'running') { return; } /* keep polling */
+        if (s.mediaBg === 'pending' || s.mediaBg === 'running') {
+          /* progress ({percent, stage, startedAt}) rides along — the
+           * grid cell and the player show the bar while waiting */
+          item.mediaProgress = s.mediaProgress || null;
+          attRenderProgress(item);
+          return;
+        }
         clearInterval(item._bgPoll); item._bgPoll = null;
         item.mediaBg = s.mediaBg || 'done';
         if (s.shortened) {
@@ -1396,7 +1465,8 @@ $(function(){
    * server — restart the pollers for every pending item */
   function attStartBgPollers() {
     $.each(attItems, function (i, it) {
-      if (it.mediaBg === 'pending' && !it._bgPoll) { attStartBgPoll(it); }
+      /* 'running' too: a recalled question can catch the worker mid-run */
+      if ((it.mediaBg === 'pending' || it.mediaBg === 'running') && !it._bgPoll) { attStartBgPoll(it); }
     });
   }
 
@@ -1693,9 +1763,8 @@ $(function(){
       $body.append('<div class="attProcessing">… processing on the server</div>');
     } else if (item.mediaBg === 'pending' || item.mediaBg === 'running') {
       /* audio/video: the shortened version + transcripts are being built
-       * in the background — the grid cell says so until they arrive */
-      $body.append($('<div class="attProcessing"></div>')
-        .text('shortened + transcript: preparing in the background …'));
+       * in the background — percent + stage + time left while waiting */
+      $body.append(attProgCell(item));
     } else if (item.pending && item.pending.length) {
       /* details come as a description overlay in the display area */
       $body.append($('<div class="attPendingNote" title="Click the attachment for details">⚠ info</div>'));
@@ -2070,7 +2139,12 @@ $(function(){
     nld: 'nl', rus: 'ru', pol: 'pl', ukr: 'ua', tur: 'tr', ces: 'cz',
     swe: 'se', dan: 'dk', nor: 'no', fin: 'fi', ell: 'gr', hun: 'hu',
     ron: 'ro', ara: 'sa', heb: 'il', chi_sim: 'cn', jpn: 'jp',
-    kor: 'kr', hin: 'in'
+    kor: 'kr', hin: 'in',
+    /* second wave (tested argos pairs; epo/eus have no flag — the option
+     * shows without one) */
+    bul: 'bg', est: 'ee', slk: 'sk', slv: 'si', lav: 'lv', lit: 'lt',
+    vie: 'vn', ind: 'id', cat: 'ad', fas: 'ir', gle: 'ie', glg: 'es',
+    kir: 'kg', sqi: 'al', tha: 'th', urd: 'pk', chi_tra: 'tw'
   };
   function attFlagImg(code) {
     var cc = ATT_DOC_LANG_FLAGS[code];
@@ -2658,8 +2732,10 @@ $(function(){
      * version is on its way — the player re-renders with it selected as
      * soon as the server delivers both versions */
     if (item.processing || item.mediaBg === 'pending' || item.mediaBg === 'running') {
+      var prog = item.processing ? null : attProgInfo(item);
       $versionRow.append($('<span class="pVersionPending"></span>')
-        .text('Shortened (no pauses) — processing …'));
+        .text('Shortened (no pauses) — '
+          + (prog ? prog.percent + '% — ' + prog.stage : 'processing …')));
     }
 
     $.each(SPEEDS, function (i, s) {

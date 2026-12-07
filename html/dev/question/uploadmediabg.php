@@ -64,6 +64,22 @@ if (!is_file($origPath)) {
 $meta['mediaBg'] = 'running';
 file_put_contents($metaFile, json_encode($meta, JSON_UNESCAPED_UNICODE));
 
+/* ---------- progress: written into the sidecar at every stage so
+ * uploadstatus.php can serve percent + stage while the frontend polls.
+ * startedAt (unix seconds) lets the browser extrapolate a time-left. */
+function bgProgress(string $metaFile, int $percent, string $stage): void
+{
+    $meta = is_file($metaFile) ? json_decode((string)file_get_contents($metaFile), true) : null;
+    if (!is_array($meta)) { return; }
+    $prog = is_array($meta['mediaProgress'] ?? null) ? $meta['mediaProgress'] : [];
+    if (empty($prog['startedAt'])) { $prog['startedAt'] = time(); }
+    $prog['percent'] = max(1, min(99, $percent));
+    $prog['stage'] = $stage;
+    $meta['mediaProgress'] = $prog;
+    file_put_contents($metaFile, json_encode($meta, JSON_UNESCAPED_UNICODE));
+}
+bgProgress($metaFile, 2, 'preparing the file');
+
 /* a fatal error mid-pipeline must never leave the lock at 'running':
  * the shutdown handler flips it to 'failed' so the poller can stop */
 register_shutdown_function(static function () use ($metaFile): void {
@@ -105,6 +121,7 @@ if ($wavOk) {
 
 /* ---------- shortened version without speech pauses ---------- */
 if ($kind === 'audio' || $kind === 'video') {
+    bgProgress($metaFile, 10, 'cutting the speech pauses');
     $shortenedPath = $dir . '/' . $base . '-shortened.' . $ext;
     $shortWarn = mediaMakeShortened($origPath, $shortenedPath, $kind, $pauses, $mediaDuration);
     if ($shortWarn === null) {
@@ -117,6 +134,7 @@ if ($kind === 'audio' || $kind === 'video') {
 /* ---------- whisper: each timeline gets its own run ---------- */
 if ($shortenedBase !== null) {
     /* A) the original file, in its own timeline */
+    bgProgress($metaFile, 18, 'transcribing (original timeline)');
     $wavOrig = $dir . '/' . $base . '-16k-orig.wav';
     if (mediaConvWav($origPath, $wavOrig)) {
         [$language, $segmentsOriginal] = mediaTranscribe(
@@ -129,6 +147,7 @@ if ($shortenedBase !== null) {
         $warning = ($warning !== null ? $warning . '; ' : '') . 'the original timeline could not be prepared for whisper';
     }
     /* B) the shortened version, in the shortened timeline */
+    bgProgress($metaFile, 55, 'transcribing (shortened timeline)');
     $wavShort = $dir . '/' . $base . '-16k.wav';
     if (is_file($wavShort) && mediaConvWav($shortenedPath, $wavShort)) {
         [$langShort, $segments] = mediaTranscribe(
@@ -143,6 +162,7 @@ if ($shortenedBase !== null) {
     }
 } else {
     /* one timeline only — the original run serves both versions */
+    bgProgress($metaFile, 18, 'transcribing');
     $wav1 = $dir . '/' . $base . '-16k.wav';
     if (is_file($wav1) || mediaConvWav($origPath, $wav1)) {
         [$language, $segments] = mediaTranscribe(
@@ -157,9 +177,11 @@ if ($shortenedBase !== null) {
 }
 
 /* ---------- write the result into the sidecar ---------- */
+bgProgress($metaFile, 95, 'finishing');
 $meta = is_file($metaFile) ? json_decode((string)file_get_contents($metaFile), true) : $meta;
 if (!is_array($meta)) { $meta = []; }
 $meta['mediaBg'] = 'done';
+unset($meta['mediaProgress']); /* done needs no percent — the poller stops here */
 $meta['shortened'] = $shortenedBase;
 $meta['language'] = $language;
 $meta['transcript'] = $segments;
