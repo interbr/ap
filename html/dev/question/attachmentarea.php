@@ -576,7 +576,10 @@ $(function(){
       if (/^(https?:|blob:|data:)/.test(u)) { return u; }
       return ATT_BASE + u + attZoneSuffix(u);
     }
-    $.getJSON(ATT_BASE + 'questionassentin-format.php?mode=items').done(function (d) {
+    /* questionassentin-reader.php is THE access to a question-complex —
+     * its mode=items serves the sent question's state for the answer zone
+     * (the questionassentin-format.php?mode=items endpoint keeps working) */
+    $.getJSON(ATT_BASE + 'questionassentin-reader.php?mode=items').done(function (d) {
       if (!d || !d.ok) { return; }
       /* the "question is sent" marker decides about upload permission */
       attSetUploadPermission(d.uploadAllowed !== false);
@@ -605,16 +608,9 @@ $(function(){
         it.size = s.size || null;
         it.superfile = s.superfile === true;
         it.docLangs = $.isArray(s.docLangs) ? s.docLangs : [];
-        if (it.pages) {
-          /* page urls are relative (pages/<token>/…) — prefix them too */
-          $.each(it.pages, function (j, p) {
-            if (p && p.urls) {
-              $.each(p.urls, function (k, v) {
-                if (typeof v === 'string') { p.urls[k] = attPrefix(v); }
-              });
-            }
-          });
-        }
+        /* page urls stay RAW relative (pages/<token>/pg-N.jpg) exactly as
+         * in the write context — renderDocViewer wraps them with
+         * ATT_BASE + serveupload.php?p= itself and appends attZoneSuffix */
       });
       /* stamps + notes stored on the server with the question complex */
       attApplyServerStamps(d.media, attItems);
@@ -1736,6 +1732,7 @@ $(function(){
       }
     } else if (item.kind === 'document' && (item.thumb || (item.pages && item.pages.length))) {
       var pageUrl = item.thumb || (ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(item.pages[0].urls.jpg));
+      pageUrl += attZoneSuffix(pageUrl);
       $body.append($('<img class="attCellImage" alt="">').prop('src', pageUrl));
     } else if (item.kind === 'cloud') {
       /* office document created in the Nextcloud question folder:
@@ -1776,7 +1773,9 @@ $(function(){
     }
 
     $dot.on('click', function (e) { e.stopPropagation(); attMark(item, $cell, $dot); return false; });
-    $remove.on('click', function (e) {
+    /* $remove is null in the answer context (a sent question is closed —
+     * no × button, no delete) */
+    if ($remove) { $remove.on('click', function (e) {
       e.stopPropagation();
       /* server side first: files + metadata move to the question folder's
        * trash; the reader never lists trash, so it stays gone on recall */
@@ -1806,6 +1805,7 @@ $(function(){
       if (typeof wqDraftStore === 'function') { wqDraftStore(); }
       return false;
     });
+    }
     $cell.on('click', function () { attDisplay(item.id); });
     if ($remove) { $cell.append($remove); }
     $cell.append($body, $name, $dot);
@@ -2451,8 +2451,10 @@ $(function(){
 
     var $pager = $('<div class="attPager"></div>');
     $.each(item.pages, function (i, p) {
+      var thumbUrl = ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(p.urls.jpg);
+      thumbUrl += attZoneSuffix(thumbUrl);
       var $t = $('<button type="button" class="attPageThumb"></button>')
-        .append($('<img alt="page ' + p.n + '">').prop('src', ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(p.urls.jpg)))
+        .append($('<img alt="page ' + p.n + '">').prop('src', thumbUrl))
         .append($('<span class="attPageNum"></span>').text(p.n));
       $t.on('click', function () { state.page = i; renderPage(); return false; });
       $pager.append($t);
@@ -2483,7 +2485,9 @@ $(function(){
       $copyBtn.prop('disabled', true).text('Copy');
       if (window.getSelection) { window.getSelection().removeAllRanges(); }
       var jpgUrl = state.overlay === 0 ? p.urls.jpg : (p.urls.ocrJpg || p.urls.jpg);
-      var $img = $('<img class="attPageImg" alt="">').prop('src', ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(jpgUrl));
+      var pageSrc = ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(jpgUrl);
+      pageSrc += attZoneSuffix(pageSrc);
+      var $img = $('<img class="attPageImg" alt="">').prop('src', pageSrc);
       var $box = $('<div class="attPageBox attPicBox"></div>').append($img);
       $curBox = $box;
       $view.append($box);

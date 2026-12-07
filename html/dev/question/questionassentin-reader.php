@@ -25,6 +25,7 @@ require_once __ROOT__ . '/questionassentin-common.php';
 
 $safeID = preg_replace('/[^A-Za-z0-9_-]/', '', (string)($_SESSION['questionID'] ?? ''));
 $human = (($_GET['mode'] ?? 'json') === 'read');
+$mode = (string)($_GET['mode'] ?? 'json');
 
 function r_exit(bool $human, int $code, array $payload): void {
     http_response_code($code);
@@ -66,8 +67,11 @@ try {
     error_log('questionassentin-reader db error: ' . $e->getMessage());
 }
 /* blocked from reopening once it was given to verify (verification mail
- * sent) — and of course once it was sent to the agents */
-if ($found && ($sent === 1 || $verificSent === 1)) {
+ * sent) — and of course once it was sent to the agents. EXCEPTION
+ * mode=items: the answer zone answers a question that WAS sent — there
+ * the reader serves the complex of the sent question (session-scoped,
+ * same gate family as serveupload/uploadstatus). */
+if ($found && ($sent === 1 || $verificSent === 1) && $mode !== 'items') {
     r_exit($human, 409, [
         'ok' => false,
         'sent' => $sent === 1,
@@ -80,6 +84,27 @@ if ($found && ($sent === 1 || $verificSent === 1)) {
 
 $complex = qaGatherItems($safeID);
 $items = $complex['items'];
+
+/* ---------- mode=items: the structured state the question form and the
+ * answer zone's attachment grid consume — the same gathering the reader
+ * uses, in the same JSON shape questionassentin-format.php?mode=items
+ * delivered (that endpoint keeps working, the reader is the basis). */
+if ($mode === 'items') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode([
+        'ok' => true,
+        'questionID' => $safeID,
+        'sent' => $sent === 1,
+        'verifying' => $verificSent === 1,
+        'text' => $questionText,
+        'items' => $items,
+        'uploadAllowed' => !qaUploadBlocked($safeID),
+        'media' => qaReadMediaExtras($safeID),
+        'generatedAt' => gmdate('c'),
+    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 /* ---------- output ---------- */
 if ($human) {
