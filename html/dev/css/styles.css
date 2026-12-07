@@ -1278,6 +1278,18 @@ label.error {
     margin-bottom: 3px;
 }
 
+.attAnnoRo {
+    font-weight: normal;
+    color: #8a8a8a;
+}
+
+/* answer zone: the annotation space is read-only */
+.attAnnoBox textarea[readonly] {
+    background: #f4f4f2;
+    color: #444;
+    resize: none;
+}
+
 .attAnnoBox textarea {
     width: 100%;
     max-width: 100%;

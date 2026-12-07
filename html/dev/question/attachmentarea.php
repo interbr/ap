@@ -67,8 +67,8 @@ $ATT_BASE = isset($ATT_BASE) ? (string)$ATT_BASE : '';
         <div id="attToolboxRow" class="attToolboxRow" style="display:none"></div>
 
         <div id="attAnnoBox" class="attAnnoBox" style="display:none">
-          <div class="attAnnoLabel">Annotation space:</div>
-          <textarea id="attAnnoText" rows="3" placeholder="Notes about this attachment …"></textarea>
+          <div class="attAnnoLabel">Annotation space:<?php if ($ATT_CTX === 'answer'): ?> <span class="attAnnoRo">(read-only — the question bearer annotates)</span><?php endif; ?></div>
+          <textarea id="attAnnoText" rows="3" placeholder="Notes about this attachment …"<?php if ($ATT_CTX === 'answer'): ?> readonly<?php endif; ?>></textarea>
         </div>
 
         <div id="attGrid" class="attGrid"></div>
