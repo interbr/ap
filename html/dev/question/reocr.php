@@ -203,6 +203,19 @@ foreach ($meta['pages'] ?? [] as $p) {
     ];
 }
 
+/* relative positions for the frontend overlay (same fold as
+ * processupload.php): the viewer places each line with x/y/w/h percents */
+foreach ($pages as $pi => $page) {
+    if (($page['width'] ?? 0) > 0 && ($page['height'] ?? 0) > 0) {
+        foreach ($page['lines'] as $li => $line) {
+            $pages[$pi]['lines'][$li]['x'] = round($line['l'] / $page['width'] * 100, 2);
+            $pages[$pi]['lines'][$li]['y'] = round($line['t'] / $page['height'] * 100, 2);
+            $pages[$pi]['lines'][$li]['w'] = round(($line['r'] - $line['l']) / $page['width'] * 100, 2);
+            $pages[$pi]['lines'][$li]['h'] = round(($line['b'] - $line['t']) / $page['height'] * 100, 2);
+        }
+    }
+}
+
 /* English translation rebuilt (the chosen language picks the from->en
  * argos package; en keeps its text; an uninstalled pair stays original) */
 $argosFrom = $language === 'eng' ? null : ocrToArgosCode($language);

@@ -758,8 +758,8 @@ label.error {
 .attOcrLine {
     position: absolute;
     overflow: hidden;
-    color: rgba(180, 20, 20, 0.85);
-    background: rgba(255, 235, 120, 0.35);
+    color: #000;
+    background: #fff;
     white-space: nowrap;
     line-height: 1;
     pointer-events: auto;
@@ -767,7 +767,8 @@ label.error {
     -webkit-user-select: text;
     cursor: text;
     z-index: 1;
-    border: 1px dotted rgba(180, 20, 20, 0.4);
+    border-radius: 2px;
+    box-shadow: 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
 /* native mouse selection on the OCR lines */
