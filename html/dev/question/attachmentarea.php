@@ -1583,8 +1583,14 @@ $(function(){
         $bar2.append($('<a class="attNcBtn" target="_blank" rel="noopener"></a>')
           .attr('href', item.nextcloud).text('Open in Nextcloud'));
       }
-      $area.append($bar2,
-        $('<div class="attDisplayText"></div>').text('The document could not be prepared as pages.'));
+      if (item.processing) {
+        $area.append($bar2,
+          $('<div class="attDisplayText"></div>')
+            .text('The document is being processed — the pages appear here in a moment.'));
+      } else {
+        $area.append($bar2,
+          $('<div class="attDisplayText"></div>').text('The document could not be prepared as pages.'));
+      }
     } else if (isHtmlItem(item)) {
       /* uploaded .html: NOT loaded automatically — a placeholder with a
        * full-width "pull html" lever asks for confirmation first; only
