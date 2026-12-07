@@ -1947,3 +1947,54 @@ textarea {
     color: #8a1f1f;
     font-size: 13px;
 }
+
+/* ---------- document language question (write side) ---------- */
+.attOcrLangRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: #f4f8fd;
+    border: 1px solid #b9d4ee;
+    border-radius: 6px;
+    font-size: 12px;
+    color: #24435f;
+}
+
+.attOcrLangLabel {
+    font-weight: bold;
+}
+
+.attOcrLangRow select.attOcrSel {
+    font-size: 12px;
+    padding: 3px 4px;
+    border: 1px solid #9dbcd9;
+    border-radius: 4px;
+    max-width: 220px;
+}
+
+.attOcrLangRow button {
+    padding: 4px 10px;
+    font-size: 12px;
+    border-radius: 4px;
+    border: 1px solid #1a6fc4;
+    background: #fff;
+    color: #1a6fc4;
+    cursor: pointer;
+}
+
+.attOcrLangRow button.attOcrYes {
+    background: #1a6fc4;
+    color: #fff;
+}
+
+.attOcrLangRow button:hover:not(:disabled) {
+    filter: brightness(1.08);
+}
+
+.attOcrLangRow button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}

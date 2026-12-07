@@ -17,6 +17,7 @@ declare(strict_types=1);
 define('__ROOT__', dirname(__FILE__));
 require_once __ROOT__ . '/../../../php-dev/configuration.php';
 require_once __ROOT__ . '/recordingconfig.php';
+require_once __ROOT__ . '/ocrlang.php';
 require_once __ROOT__ . '/qa_session.php';
 umask(0002);
 header('Content-Type: application/json; charset=UTF-8');
@@ -515,6 +516,28 @@ if ($pdfPath !== null) {
     $tesseractAvailable = is_file(TESSERACT_BIN);
     if (!$tesseractAvailable) { $pending[] = 'tesseract is missing: no text recognition yet'; }
 
+    /* ---------- document language ----------
+     * One text pass over the PDF, then the deu/eng heuristic (ocrlang).
+     * A confident detection OCRs in that language; an unclear one falls
+     * back to deu+eng — in BOTH cases the user is asked to confirm the
+     * language in the attachment details (and can re-recognize with any
+     * of the main languages, downloaded on demand). */
+    $ocrLang = null;          /* detected language code (deu/eng/…) */
+    $ocrLangName = null;
+    $ocrLangConfident = false;
+    $ocrLangUsed = 'deu+eng'; /* what the OCR actually runs with */
+    if ($tesseractAvailable && $pageCount > 0) {
+        [$lc, $lout] = runCmd([PDFTOTEXT_BIN, '-l', (string)min(5, $pageCount), $pdfPath, '-']);
+        [$ocrLang, $ocrLangName, $ocrLangConfident] = ocrDetectLanguage($lout);
+        if ($ocrLangConfident && $ocrLang !== null && ocrEnsureLanguage($ocrLang)) {
+            ocrUseLanguage();
+            $ocrLangUsed = $ocrLang;
+        } else {
+            $ocrLangConfident = false; /* unsure or unavailable → deu+eng */
+        }
+    }
+    $ocrLangAsk = $tesseractAvailable && $pageCount > 0;
+
     /* all pages as JPGs in one run; map page number -> file by the digits
      * in the name, never by glob order (alphabetical for 10+ pages!) */
     runCmd([PDFTOPPM_BIN, '-r', '100', '-jpeg', $pdfPath, $pagesDir . '/pg']);
@@ -540,9 +563,9 @@ if ($pdfPath !== null) {
         $rotate = 0;
         $ocrJpg = $jpg;
         if ($tesseractAvailable) {
-            $ocrTsv = function (string $img): array {
+            $ocrTsv = function (string $img) use ($ocrLangUsed): array {
                 /* OCR with word positions (TSV); returns [lines, meanConf, wordCount] */
-                [$c, $tsv] = runCmd([TESSERACT_BIN, $img, 'stdout', '-l', 'deu+eng', 'tsv']);
+                [$c, $tsv] = runCmd([TESSERACT_BIN, $img, 'stdout', '-l', $ocrLangUsed, 'tsv']);
                 $ls = [];
                 $confSum = 0.0; $confN = 0;
                 foreach ($tsv as $row) {
@@ -626,7 +649,12 @@ if ($pdfPath !== null) {
         ];
     }
 
-    /* English translation of the OCR lines (one argostranslate batch) */
+    /* English translation of the OCR lines (one argostranslate batch).
+     * Only German→English is installed in argos right now: a confidently
+     * detected English document keeps its text as the "translation"; a
+     * confidently detected OTHER language is not translated at all (the
+     * de→en model would garble it) — the language question in the
+     * attachment details tells the user. */
     $allLines = [];
     foreach ($pages as $pi => $page) {
         foreach ($page['lines'] as $li => $line) {
@@ -635,7 +663,14 @@ if ($pdfPath !== null) {
             }
         }
     }
-    if (count($allLines) > 0 && is_file(ARGOS_PY)) {
+    if ($ocrLangConfident && $ocrLang === 'eng') {
+        foreach ($allLines as $ref) {
+            $pages[$ref['pi']]['lines'][$ref['li']]['textEn'] = $pages[$ref['pi']]['lines'][$ref['li']]['text'];
+        }
+    } elseif ($ocrLangConfident && $ocrLang !== null && $ocrLang !== 'deu') {
+        $pending[] = 'no English translation is installed for ' . ($ocrLangName ?? $ocrLang)
+            . ' — the overlay shows the original text only';
+    } elseif (count($allLines) > 0 && is_file(ARGOS_PY)) {
         $batchIn = tempnam(sys_get_temp_dir(), 'argo');
         file_put_contents($batchIn, json_encode(
             ['lines' => array_map(static fn(array $x): string => $x['text'], $allLines)],
@@ -786,6 +821,22 @@ $meta = [
     'nextcloudPath' => $nextcloudPath,
     'processedAt' => gmdate('c'),
 ];
+/* the document language question: the user confirms the detection (or
+ * picks the right language) in the attachment details, reocr.php then
+ * re-recognizes the pages in the chosen language */
+if ($ocrLangAsk) {
+    if ($ocrLangConfident && $ocrLangName !== null) {
+        $pending[] = 'the document language was detected as ' . $ocrLangName
+            . ' — is that correct? Please confirm or change it in the attachment details';
+    } else {
+        $pending[] = 'the document language could not be determined'
+            . ' — please pick it in the attachment details';
+    }
+}
+$meta['ocrLanguage'] = ($ocrLangConfident && $ocrLang !== null) ? $ocrLang : null;
+$meta['ocrLanguageName'] = ($ocrLangConfident && $ocrLangName !== null) ? $ocrLangName : null;
+$meta['ocrConfirmed'] = false;
+$meta['ocrLangAsk'] = $ocrLangAsk;
 if ($isMedia) {
     $meta['mediaBg'] = 'pending';
 }
@@ -823,4 +874,9 @@ respond(200, [
     'nextcloud' => $nextcloudEditUrl ?: ($nextcloudUrl ?? NEXTCLOUD_FILES_URL),
     'nextcloudPath' => $nextcloudPath,
     'mediaBg' => $isMedia ? 'pending' : null,
+    'ocrLanguage' => ($ocrLangConfident && $ocrLang !== null) ? $ocrLang : null,
+    'ocrLanguageName' => ($ocrLangConfident && $ocrLangName !== null) ? $ocrLangName : null,
+    'ocrConfirmed' => false,
+    'ocrLangAsk' => $ocrLangAsk,
+    'ocrLanguages' => $ocrLangAsk ? ocrLanguageNames() : null,
 ]);

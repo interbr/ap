@@ -108,8 +108,28 @@ $(function(){
   var attNextId = 1;
 
 <?php if ($ATT_CTX === 'write'): ?>
-  /* ---------- Preview (unchanged behaviour) ---------- */
-  /* ---------- Preview (unchanged behaviour) ---------- */
+  /* ---------- Preview / Categorize ----------
+   * Both button rows (above and below the form) start with ONLY "Preview".
+   * After the first preview the "Categorize Question" button appears on
+   * both rows. As soon as anything changes afterwards — the question text
+   * or a new/removed attachment — its label becomes "Preview & Categorize"
+   * (the preview is out of date). Clicking it saves the text, opens the
+   * preview and auto-expands the category form. */
+  var wqPreviewed = false;        /* was the preview opened at least once? */
+  var wqDirtySincePreview = false; /* changed since that preview? */
+
+  function wqSyncCategorize() {
+    var $btns = $('#clickCategorizeAbove, #clickCategorizeBelow');
+    if (!wqPreviewed) { $btns.hide(); return; }
+    $btns.text(wqDirtySincePreview ? 'Preview & Categorize' : 'Categorize Question').show();
+  }
+  /* any change to the question or its attachments after the preview */
+  function wqMarkChanged() {
+    if (!wqPreviewed || wqDirtySincePreview) { return; }
+    wqDirtySincePreview = true;
+    wqSyncCategorize();
+  }
+
   $('#clickPreviewquestion, #clickPreviewquestionBelow').on('click', function(){
     var question = $("textarea#content").val();
     $.ajax({
@@ -122,14 +142,19 @@ $(function(){
         /* the question text is on the server now — the browser keeps the
          * full state (text + attachments) until the question is sent */
         if (typeof wqDraftKeep === 'function') { wqDraftKeep(); }
+        /* the Categorize button appears from the first preview on */
+        wqPreviewed = true;
+        wqDirtySincePreview = false;
+        wqSyncCategorize();
       }
     });
     return false;
   });
 
-  /* Categorize above the form: saves the text like Preview does, opens the
-   * preview and lets it auto-expand the category form (categorize=1) */
-  $('#clickCategorizeAbove').on('click', function(){
+  /* Categorize (both rows): saves the text like Preview does, opens the
+   * preview and auto-expands the category form (categorize=1) — after a
+   * change the button is "Preview & Categorize", so both happen at once */
+  $('#clickCategorizeAbove, #clickCategorizeBelow').on('click', function(){
     var question = $("textarea#content").val();
     $.ajax({
       type: "POST",
@@ -139,10 +164,16 @@ $(function(){
         $('#previewQuestion').load('previewquestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>&categorize=1').hide().fadeIn(1000);
         $('#writeQuestionIDInfo').slideUp(1000);
         if (typeof wqDraftKeep === 'function') { wqDraftKeep(); }
+        wqPreviewed = true;
+        wqDirtySincePreview = false;
+        wqSyncCategorize();
       }
     });
     return false;
   });
+
+  /* the question field counts as a change (after the first preview) */
+  $("textarea#content").on('input change', wqMarkChanged);
 
   /* ---------- Question-state persistence: localStorage + assentin revival ----------
    * The whole question state is remembered by the browser until the
@@ -176,6 +207,9 @@ $(function(){
       transcript: it.transcript || null, versions: it.versions || null,
       transcriptOriginal: it.transcriptOriginal || null,
       mediaBg: it.mediaBg || null,
+      ocrLangAsk: it.ocrLangAsk === true && !it.ocrConfirmed,
+      ocrLanguage: it.ocrLanguage || null,
+      ocrLanguageName: it.ocrLanguageName || null,
       superfile: it.superfile === true, officeToken: it.officeToken || null,
       cat: it.cat || null, text: it.text || null,
       dupNo: it.dupNo || null
@@ -228,13 +262,14 @@ $(function(){
   /* refill data that a degraded draft dropped: OCR page overlays and
    * transcripts are still on the server in the question-complex */
   function wqTopUpFromServer() {
-    var needPages = false, needTranscripts = false;
+    var needPages = false, needTranscripts = false, needOcr = false;
     $.each(attItems, function (i, it) {
       if ((it.kind === 'document' || it.kind === 'pdf') && !it.pages) { needPages = true; }
+      if ((it.kind === 'document' || it.kind === 'pdf') && !it._ocrInfoAsked) { needOcr = true; }
       if ((it.kind === 'audio' || it.kind === 'video')
           && (!it.transcript || !it.transcriptOriginal)) { needTranscripts = true; }
     });
-    if (!needPages && !needTranscripts) { return; }
+    if (!needPages && !needTranscripts && !needOcr) { return; }
     $.getJSON(ATT_BASE + 'questionassentin-format.php?mode=json').done(function (d) {
       if (!d || !d.ok) { return; }
       var byName = {}, byStored = {}, recByToken = {}, got = 0;
@@ -296,6 +331,14 @@ $(function(){
             it.mediaBg = up.mediaBg || 'done';
             got++;
           }
+        }
+        /* the document language question (documents: mode=json meta) */
+        if ((it.kind === 'document' || it.kind === 'pdf')) { it._ocrInfoAsked = true; }
+        if (up && (it.kind === 'document' || it.kind === 'pdf') && up.ocrLangAsk) {
+          if (!it.ocrLangAsk) { it.ocrLangAsk = true; got++; }
+          if (!it.ocrLanguage && up.ocrLanguage) { it.ocrLanguage = up.ocrLanguage; got++; }
+          if (!it.ocrLanguageName && up.ocrLanguageName) { it.ocrLanguageName = up.ocrLanguageName; got++; }
+          if (up.ocrConfirmed && it.ocrLangAsk) { it.ocrConfirmed = true; it.ocrLangAsk = false; got++; }
         }
       });
       if (got) { renderAttGrid(); }
@@ -370,6 +413,12 @@ $(function(){
     item.officeToken = s.officeToken || null;
     item.cat = s.cat || null;
     item.text = s.text || null;
+    /* the document language question travels with the draft */
+    if (s.ocrLangAsk) {
+      item.ocrLangAsk = true;
+      item.ocrLanguage = s.ocrLanguage || null;
+      item.ocrLanguageName = s.ocrLanguageName || null;
+    }
     if (s.dupNo) { item.dupNo = s.dupNo; }  /* the stable number from the draft */
     return item;
   }
@@ -1235,6 +1284,8 @@ $(function(){
     };
     if (item.blob && !item.src) { item.src = URL.createObjectURL(item.blob); }
     attItems.push(item);
+    /* a new attachment is a change for the Preview & Categorize logic */
+    if (ATT_CONTEXT === 'write' && typeof wqMarkChanged === 'function') { wqMarkChanged(); }
     attAssignDupNo(item);
     renderAttGrid();
     attDisplay(item.id);
@@ -1269,6 +1320,14 @@ $(function(){
         item.mediaBg = 'pending';
         item.versions = { original: item.src, shortened: null };
         attStartBgPoll(item);
+      }
+      /* the document language question (detection + confirm/re-recognize) */
+      if (res.ocrLangAsk) {
+        item.ocrLangAsk = true;
+        item.ocrConfirmed = !!res.ocrConfirmed;
+        item.ocrLanguage = res.ocrLanguage || null;
+        item.ocrLanguageName = res.ocrLanguageName || null;
+        item.ocrLanguages = res.ocrLanguages || null;
       }
     } else {
       item.pending = [(res && res.error) || 'processing failed'];
@@ -1648,6 +1707,8 @@ $(function(){
       }
       if (item.blob && item.src) { URL.revokeObjectURL(item.src); }
       attItems = $.grep(attItems, function (x) { return x.id !== item.id; });
+      /* a removed attachment is a change for the Preview & Categorize logic */
+      if (ATT_CONTEXT === 'write' && typeof wqMarkChanged === 'function') { wqMarkChanged(); }
       if ($('#attDisplayArea').data('attId') === item.id) {
         $('#attDisplayArea').empty()
           .append('<div class="attDisplayEmpty">Choose an attachment below to show it here enlarged.</div>')
@@ -1741,6 +1802,102 @@ $(function(){
     $area.append($ov);
   }
 
+  /* Document language question (write side): the OCR step reports the
+   * detected language and the user confirms it — or picks any of the main
+   * languages from the dropdown, whose traineddata the server makes
+   * available on demand (reocr.php re-recognizes all pages). */
+  function attOcrLangRow($area, item) {
+    if (ATT_CONTEXT !== 'write' || !item.ocrLangAsk || item.ocrConfirmed) { return; }
+    $area.find('.attOcrLangRow').remove();
+    var detectedCode = item.ocrLanguage || null;
+    var detectedName = item.ocrLanguageName || null;
+    var $row = $('<div class="attOcrLangRow"></div>');
+    $row.append($('<span class="attOcrLangLabel"></span>').text(detectedName
+      ? 'Document language: ' + detectedName + ' — correct?'
+      : 'Document language: could not be determined — please pick it:'));
+    function attStoredOf(it) {
+      var m = /p=([^&]+)/.exec(it.src || '');
+      return m ? decodeURIComponent(m[1]) : '';
+    }
+    function attLangBusy(on) { $row.find('button, select').prop('disabled', on); }
+    /* ✓ the detected language was correct — just settle the question */
+    if (detectedName) {
+      var $yes = $('<button type="button" class="attOcrYes"></button>').text('✓ Yes');
+      $yes.on('click', function () {
+        attLangBusy(true);
+        $.post(ATT_BASE + 'reocr.php', { stored: attStoredOf(item), confirm: '1' })
+          .done(function (res) {
+            if (res && res.ok) {
+              item.ocrConfirmed = true;
+              item.pending = res.pending || [];
+              $row.fadeOut(function () { $row.remove(); });
+              renderAttGrid();
+            } else { attLangBusy(false); }
+          })
+          .fail(function () { attLangBusy(false); });
+        return false;
+      });
+      $row.append($yes);
+      $row.append($('<span class="attOcrOr"></span>').text(' or choose:'));
+    }
+    /* the dropdown: the curated main languages, detected preselected */
+    var $sel = $('<select class="attOcrSel" title="Language for the text recognition"></select>');
+    var FALLBACK = { deu: 'German', eng: 'English', fra: 'French', spa: 'Spanish',
+      ita: 'Italian', por: 'Portuguese', nld: 'Dutch', rus: 'Russian', pol: 'Polish' };
+    function fillSel(langs) {
+      $sel.empty();
+      $.each(langs, function (code, name) {
+        $sel.append($('<option></option>').val(code).text(name));
+      });
+      if (detectedCode && langs[detectedCode]) { $sel.val(detectedCode); }
+    }
+    if (item.ocrLanguages && !$.isEmptyObject(item.ocrLanguages)) {
+      fillSel(item.ocrLanguages);
+    } else {
+      fillSel(FALLBACK);
+      $.getJSON(ATT_BASE + 'reocr.php?mode=languages').done(function (d) {
+        if (!d || !d.ok || !d.languages) { return; }
+        var map = {};
+        $.each(d.languages, function (i, l) { map[l.code] = l.name + (l.installed ? '' : ' (downloaded on use)'); });
+        fillSel(map);
+      });
+    }
+    $row.append($sel);
+    var $go = $('<button type="button" class="attOcrApply">Re-recognize text</button>');
+    $go.on('click', function () {
+      var lang = $sel.val();
+      if (!lang) { return false; }
+      attLangBusy(true);
+      $go.text('Re-recognizing …');
+      $.post(ATT_BASE + 'reocr.php', { stored: attStoredOf(item), language: lang })
+        .done(function (res) {
+          if (res && res.ok) {
+            item.pages = (res.pages && res.pages.length) ? res.pages : item.pages;
+            item.pending = res.pending || [];
+            item.ocrLanguage = res.ocrLanguage || lang;
+            item.ocrLanguageName = res.ocrLanguageName || null;
+            item.ocrConfirmed = true;
+            item.ocrLangAsk = false;
+            renderAttGrid();
+            attDisplay(item.id);
+            if (res.note) { attShowDescOverlay($('#attDisplayArea'), [res.note]); }
+          } else {
+            attShowDescOverlay($('#attDisplayArea'), [(res && res.error) || 'the text recognition failed']);
+            attLangBusy(false);
+            $go.text('Re-recognize text');
+          }
+        })
+        .fail(function () {
+          attShowDescOverlay($('#attDisplayArea'), ['the text recognition failed (server error)']);
+          attLangBusy(false);
+          $go.text('Re-recognize text');
+        });
+      return false;
+    });
+    $row.append($go);
+    $area.append($row);
+  }
+
   function attDisplay(id) {
     var item = attById(id);
     /* switching the shown attachment always stops the previous playback */
@@ -1758,6 +1915,9 @@ $(function(){
 
     if (item.kind === 'document' && item.pages && item.pages.length) {
       renderDocViewer($area, item);
+      /* the document language question (write side): confirm the detected
+       * language or pick another one — reocr.php re-recognizes the pages */
+      attOcrLangRow($area, item);
     } else if (item.kind === 'audio' || item.kind === 'video') {
       /* custom player (speeds, version switch) with the transcript bound to it */
       $area.append(attMediaPlayer(item));

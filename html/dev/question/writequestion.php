@@ -14,10 +14,11 @@ header('Pragma: no-cache');
 </div>
     <div class="textdiv">
       <button id="clickPreviewquestion" type="button">Preview</button>
-      <button id="clickCategorizeAbove" type="button" title="Categorize the question — opens the preview with the category form">Categorize Question</button>
+      <button id="clickCategorizeAbove" type="button" style="display:none" title="Open the preview with the category form">Categorize Question</button>
     </div>
     <?php $ATT_CTX = 'write'; $ATT_BASE = ''; require __DIR__ . '/attachmentarea.php'; ?>
     <div class="textdiv" id="writeQuestionPreviewBelow">
       <button id="clickPreviewquestionBelow" type="button">Preview</button>
+      <button id="clickCategorizeBelow" type="button" style="display:none" title="Open the preview with the category form">Categorize Question</button>
     </div>
 </div>
