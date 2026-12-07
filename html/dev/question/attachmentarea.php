@@ -1923,39 +1923,80 @@ $(function(){
       $toggle.toggleClass('hasMarks', item.docLangs.length > 0);
     }
     var $panel = $('<div class="attDocLangsPanel"></div>').hide();
+    /* alphabetical order, the marked languages on top — easier to find */
+    function sortedLangs() {
+      var arr = [];
+      $.each(ATT_DOC_LANG_NAMES, function (code, name) { arr.push([code, name]); });
+      arr.sort(function (a, b) {
+        var am = item.docLangs.indexOf(a[0]) !== -1 ? 0 : 1;
+        var bm = item.docLangs.indexOf(b[0]) !== -1 ? 0 : 1;
+        return am !== bm ? am - bm : a[1].localeCompare(b[1]);
+      });
+      return arr;
+    }
     function buildPanel() {
       $panel.empty();
-      $.each(ATT_DOC_LANG_NAMES, function (code, name) {
+      /* header: count of marked languages + a Done button */
+      var $head = $('<div class="attDocLangsHead"></div>');
+      function refreshHead() {
+        $head.empty().append(
+          $('<span class="attDocLangsCount"></span>')
+            .text(item.docLangs.length ? item.docLangs.length + ' marked' : 'no languages marked'),
+          $('<button type="button" class="attDocLangsDone">Done</button>')
+            .on('click', function (e) { e.stopPropagation(); closePanel(); return false; }));
+      }
+      refreshHead();
+      $panel.append($head);
+      $.each(sortedLangs(), function (i, pair) {
+        var code = pair[0], name = pair[1];
         var marked = item.docLangs.indexOf(code) !== -1;
         var $opt = $('<button type="button" class="attDocLangOpt"></button>')
           .text((marked ? '✓ ' : '· ') + name)
           .toggleClass('marked', marked);
-        $opt.on('click', function () {
+        $opt.on('click', function (e) {
+          e.stopPropagation();
           var idx = item.docLangs.indexOf(code);
           if (idx === -1) { item.docLangs.push(code); } else { item.docLangs.splice(idx, 1); }
           refreshToggle();
-          buildPanel();
+          $opt.text((item.docLangs.indexOf(code) !== -1 ? '✓ ' : '· ') + name)
+            .toggleClass('marked', item.docLangs.indexOf(code) !== -1);
+          refreshHead();
           $.post(ATT_BASE + 'doclangs.php', {
             stored: attStoredOf(item), langs: JSON.stringify(item.docLangs)
           }).fail(function () {
             /* offline: the marks stay in the draft, the sidecar catches up */
           });
           return false;
-        });
+        }).attr('data-code', code);
         $panel.append($opt);
       });
     }
     refreshToggle();
-    function closePanel() { $panel.hide().detach(); }
+    function closePanel() {
+      $panel.hide().detach();
+      $(window).off('scroll.attDocLangs resize.attDocLangs');
+    }
     $toggle.on('click', function (e) {
       e.stopPropagation();
       if ($panel.is(':visible')) { closePanel(); return false; }
       buildPanel();
       /* attach to <body>: the display area has overflow:hidden and would
        * clip the panel — from the body it overlays the outer divs */
-      $panel.appendTo('body');
+      $panel.appendTo('body')
+        .css({ visibility: 'hidden', display: 'block' });
       var off = $toggle.offset();
-      $panel.css({ top: off.top + $toggle.outerHeight() + 4 + 'px', left: off.left + 'px' }).show();
+      var pw = $panel.outerWidth(), ph = $panel.outerHeight();
+      var top = off.top + $toggle.outerHeight() + 4;
+      /* open upwards when there is not enough room below the toggle */
+      if (top + ph > $(window).scrollTop() + $(window).height() - 8) {
+        top = Math.max(8, off.top - ph - 4);
+      }
+      var left = Math.min(off.left, $(document).width() - pw - 8);
+      left = Math.max(8, left);
+      $panel.css({ top: top + 'px', left: left + 'px', visibility: 'visible' });
+      /* a scroll or resize would leave the panel misaligned — close it */
+      $(window).off('scroll.attDocLangs resize.attDocLangs')
+        .on('scroll.attDocLangs resize.attDocLangs', closePanel);
       return false;
     });
     $(document).off('click.attDocLangs').on('click.attDocLangs', closePanel);
