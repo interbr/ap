@@ -90,7 +90,8 @@ function h($s){ return htmlspecialchars($s, ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); 
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=620">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="../js/viewport.js"></script>
 <title><?php echo h($GLOBALS['sitetitle'] ?? ''); ?></title>
 <link rel="stylesheet" href="../css/styles.css">
 <link rel="stylesheet" href="../css/mediaelementplayer.min.css">

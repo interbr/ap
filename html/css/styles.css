@@ -1294,7 +1294,11 @@ textarea {
 #answerSystemDiv { height: 400px; }
 #answerPad { height: 300px; }
 
-/* RESPONSIVE FIX FOR SMALL SCREENS */
+/* RESPONSIVE FIX FOR SMALL SCREENS
+ * Smartphone portrait: js/viewport.js sets the layout viewport to the
+ * 540px design width, so the phone ZOOMS the page to the screen —
+ * .page snaps to the monitor size (no side margins) while .textdiv keeps
+ * its absolute 540px and fills the whole width. */
 @media (max-width: 800px) {
     body {
         margin: 10px 0;
@@ -1302,14 +1306,16 @@ textarea {
 
     .page {
         border: none;
-        width: 100%;
+        width: 540px;
         max-width: 100%;
-        padding: 15px 5px;
+        padding: 10px 0;
+        margin: 0 auto;
     }
 
     .textdiv {
-        margin: 10px 5px;
-        max-width: calc(100% - 10px);
+        width: 540px;
+        max-width: 100%;
+        margin: 10px 0;
     }
 
     #categorizeQuestion ul,
@@ -1325,7 +1331,7 @@ textarea {
 /* SMARTPHONE PORTRAIT — everything flexes to the narrow screen */
 @media (max-width: 600px) {
     .textdiv {
-        margin: 10px 5px;
+        margin: 10px 0; /* the page has no side padding here */
         padding: 8px 6px;
     }
 

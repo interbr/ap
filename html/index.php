@@ -27,6 +27,8 @@ $db->close();
 <head>
     <title><?php echo htmlspecialchars($GLOBALS['sitetitle'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></title>
     <meta charset="UTF-8">
+    <meta id="hdfeppVp" name="viewport" content="width=device-width, initial-scale=1">
+    <script src="js/viewport.js"></script>
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="description" content="Platform for people to write to and get questions answered by other people.">
     <link rel="stylesheet" href="css/styles.css">

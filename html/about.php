@@ -13,6 +13,8 @@ function h(string $s): string
 <head>
     <title><?php echo h($GLOBALS['sitetitle'] ?? ''); ?></title>
     <meta charset="UTF-8">
+    <meta id="hdfeppVp" name="viewport" content="width=device-width, initial-scale=1">
+    <script src="js/viewport.js"></script>
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="description" content="Platform for people to write to and get questions answered by other people.">
     <link rel="stylesheet" href="css/styles.css">

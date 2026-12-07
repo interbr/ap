@@ -42,7 +42,8 @@ function h($s){ return htmlspecialchars((string)$s, ENT_QUOTES|ENT_SUBSTITUTE,'U
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=620">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="../js/viewport.js"></script>
 <title><?php echo h($GLOBALS['sitetitle'] ?? ''); ?></title>
 <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
 <meta name="description" content="Platform for people to write to and get questions answered by other people.">
