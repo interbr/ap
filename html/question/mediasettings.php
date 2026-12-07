@@ -14,6 +14,9 @@ declare(strict_types=1);
  *                      document (arrow, circle, question marks) with the
  *                      same stable key — they belong to the question
  *                      complex and survive a cleared browser storage
+ * POST key=... + note=<text>
+ *                    → stores the ANNOTATION SPACE (the note textarea)
+ *                      of that attachment; empty text clears the note
  *
  * The extras live outside the webroot in
  *   /var/www/data_hdfepp.io/uploads/<questionID>/mediaextras.json
@@ -89,6 +92,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if (!isset($extras['stamps']) || !is_array($extras['stamps'])) { $extras['stamps'] = []; }
             $extras['stamps'][$key] = $clean;
+        }
+        /* the annotation space of that attachment — stored like the stamps,
+         * so a note survives a cleared browser storage; an empty string
+         * clears the stored note (deleting text persists, too) */
+        $noteRaw = $_POST['note'] ?? null;
+        if ($noteRaw !== null) {
+            $note = trim((string)$noteRaw);
+            if (mb_strlen($note) > 5000) { $note = mb_substr($note, 0, 5000); }
+            if (!isset($extras['notes']) || !is_array($extras['notes'])) { $extras['notes'] = []; }
+            $extras['notes'][$key] = $note;
         }
     }
     if (!qaWriteMediaExtras($safeID, $extras)) {

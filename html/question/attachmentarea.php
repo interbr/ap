@@ -390,10 +390,11 @@ $(function(){
         });
       }
       wqTopUpFromServer();
-      /* the bearer's annotation stamps stored on the server (they survive
-       * a cleared browser storage) — the draft overlay above already
-       * applied locally known stamps, so it wins */
+      /* the bearer's annotation stamps + notes stored on the server (they
+       * survive a cleared browser storage) — the draft overlay above
+       * already applied locally known state, so it wins */
       attApplyServerStamps(r.media, attItems);
+      attApplyServerNotes(r.media, attItems);
       renderAttGrid();
       if (recalled || overlaid || wqDirty) {
         $('<div class="textdiv" id="wqDraftNotice"></div>')
@@ -471,8 +472,9 @@ $(function(){
           });
         }
       });
-      /* stamps stored on the server with the question complex */
+      /* stamps + notes stored on the server with the question complex */
       attApplyServerStamps(d.media, attItems);
+      attApplyServerNotes(d.media, attItems);
       renderAttGrid();
     });
   })();
@@ -682,6 +684,55 @@ $(function(){
       /* locally known stamps (draft overlay) win over the server basis */
       if (k && $.isArray(media.stamps[k]) && !(it.stamps && it.stamps.length)) {
         it.stamps = media.stamps[k];
+      }
+    });
+  }
+
+  /* The annotation space persists on the server like the stamps: saved
+   * immediately when the user clicks outside the textarea (blur) and
+   * debounced while typing; restored on recall. */
+  var attNoteSaveTimer = null;
+  var attNotePendingItem = null;
+  function attSaveNote(item, immediate) {
+    if (ATT_CONTEXT !== 'write') { return; } /* the bearer annotates only */
+    var k = attVolumeKey(item);
+    if (!k) { return; } /* cloud documents etc. have no server file yet */
+    var run = function () {
+      attNoteSaveTimer = null;
+      attNotePendingItem = null;
+      $.post(ATT_BASE + 'mediasettings.php', {
+        volume: playerVolume, key: k, note: item.note || ''
+      }).fail(function () { /* closed or offline: keep the note locally */ });
+    };
+    if (attNoteSaveTimer) { clearTimeout(attNoteSaveTimer); }
+    attNotePendingItem = item;
+    if (immediate) { run(); }
+    else { attNoteSaveTimer = setTimeout(run, 600); }
+  }
+  /* modern flush: if the tab is hidden or closed while the debounce is
+   * running, the pending note still goes out */
+  function attFlushPendingNote() {
+    if (attNoteSaveTimer && attNotePendingItem) {
+      clearTimeout(attNoteSaveTimer);
+      attNoteSaveTimer = null;
+      var item = attNotePendingItem;
+      attNotePendingItem = null;
+      $.post(ATT_BASE + 'mediasettings.php', {
+        volume: playerVolume, key: attVolumeKey(item), note: item.note || ''
+      });
+    }
+  }
+  $(window).on('pagehide', attFlushPendingNote);
+  $(document).on('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') { attFlushPendingNote(); }
+  });
+  function attApplyServerNotes(media, items) {
+    if (!media || !media.notes || typeof media.notes !== 'object') { return; }
+    $.each(items || [], function (i, it) {
+      var k = attVolumeKey(it);
+      /* a locally known note (draft overlay) wins over the server basis */
+      if (k && typeof media.notes[k] === 'string' && !(it.note && it.note.length)) {
+        it.note = media.notes[k];
       }
     });
   }
@@ -1991,12 +2042,22 @@ $(function(){
     }
   }
 
-  /* Annotation space: saved on the attachment while typing */
+  /* Annotation space: saved on the attachment while typing, and
+   * immediately on leaving the textarea (click outside) */
   $('#attAnnoText').on('input', function () {
     var id = $('#attDisplayArea').data('attId');
     var item = id === null ? null : attById(id);
-    if (item) { item.note = this.value; }
+    if (item) { item.note = this.value; attSaveNote(item); }
     if (typeof wqDraftStore === 'function') { wqDraftStore(); }
+  });
+  $('#attAnnoText').on('blur', function () {
+    var id = $('#attDisplayArea').data('attId');
+    var item = id === null ? null : attById(id);
+    if (item) {
+      item.note = this.value;
+      if (typeof wqDraftStore === 'function') { wqDraftStore(); }
+      attSaveNote(item, true);
+    }
   });
 
   /* Custom media player for the display area — audio and video — with the
