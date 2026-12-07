@@ -815,11 +815,18 @@ $(function(){
     var vsrc = (item.versions && (item.versions.original || item.versions.shortened)) || item.src || '';
     var m = String(vsrc).match(/[?&]f=([^&]+)/);   /* recording: token */
     if (m) {
-      return 'r:' + decodeURIComponent(m[1].replace(/\+/g, '%20'))
-        .replace(/-(original|shortened)\.[A-Za-z0-9]+$/i, '');
+      return ('r:' + decodeURIComponent(m[1].replace(/\+/g, '%20'))
+        .replace(/-(original|shortened)\.[A-Za-z0-9]+$/i, ''))
+        .replace(/[^A-Za-z0-9._:-]/g, '');
     }
     m = String(vsrc).match(/[?&]p=([^&]+)/);       /* upload: stored file */
-    if (m) { return 'u:' + decodeURIComponent(m[1].replace(/\+/g, '%20')); }
+    if (m) {
+      /* normalized EXACTLY like mediasettings.php sanitizes the key —
+       * otherwise filenames with spaces (server strips them) never match
+       * on recall and stored stamps/notes/volumes stay invisible */
+      return ('u:' + decodeURIComponent(m[1].replace(/\+/g, '%20')))
+        .replace(/[^A-Za-z0-9._:-]/g, '');
+    }
     return null;
   }
   function attVolumeFor(item) {
