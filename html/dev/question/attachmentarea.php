@@ -851,10 +851,10 @@ $(function(){
     if (!media || !media.stamps || typeof media.stamps !== 'object') { return; }
     $.each(items || [], function (i, it) {
       var k = attVolumeKey(it);
-      /* locally known stamps (draft overlay) win over the server basis */
-      if (k && $.isArray(media.stamps[k]) && !(it.stamps && it.stamps.length)) {
-        it.stamps = media.stamps[k];
-      }
+      /* the server entry is the truth: it is saved instantly on every
+       * set and remove, while the browser draft is written debounced and
+       * can be staler (a placed circle then vanished on recall) */
+      if (k && $.isArray(media.stamps[k])) { it.stamps = media.stamps[k]; }
     });
   }
 
