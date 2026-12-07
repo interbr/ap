@@ -983,6 +983,7 @@ $(function(){
     } else {
       item.pending = [(res && res.error) || 'processing failed'];
     }
+    $('#attPasteNote').hide(); /* the paste-row "working" note is done */
     renderAttGrid();
     if ($('#attDisplayArea').data('attId') === item.id) { attDisplay(item.id); }
   }
@@ -1013,12 +1014,15 @@ $(function(){
    * converted to PDF on the server and shown in the document viewer with
    * the translation overlay (original language and English). */
   function processPasteText(text) {
+    if (!ATT_CAN_UPLOAD) { return; }
     var first = '';
     $.each(text.split('\n'), function (i, l) {
       l = $.trim(l);
       if (l && !first) { first = l.slice(0, 48); return false; }
     });
     var item = attAdd({ name: first || 'Pasted text', kind: 'document', processing: true });
+    $('#attPasteNote').text('Creating the document "' + (first || 'Pasted text')
+      + '" — it appears in the attachment grid below and is converted to PDF with translation.').show();
     var fd = new FormData();
     fd.append('pastetext', text);
     fd.append('name', first || 'Pasted text');
@@ -2205,6 +2209,8 @@ $(function(){
     if (!ATT_CAN_UPLOAD) { return; }
     var hostPath = url.replace(/^https?:\/\//i, '');
     var item = attAdd({ name: hostPath.split('/')[0].slice(0, 60), kind: 'image', processing: true });
+    $('#attPasteNote').text('Taking the full-page screenshot of ' + hostPath.split('/')[0]
+      + ' — it appears in the attachment grid below.').show();
     var fd = new FormData();
     fd.append('shoturl', url);
     $.ajax({
@@ -2249,6 +2255,47 @@ $(function(){
   }
   $('#uploadPaste').on('paste', handlePasteFiles);
   $('#uploadDrop').on('paste', handlePasteFiles);
+  /* Paste anywhere on the question page: Chrome only fires a real paste
+   * event inside editable fields, so outside of them we catch the Ctrl+V
+   * keydown and read the clipboard ourselves (same flow as the paste box:
+   * files to processing, text to the styled document / website shot).
+   * Fields the user pastes text into are never hijacked. */
+  function attPasteTargetIsField() {
+    var t = document.activeElement;
+    if (!t || t === document.body) { return false; }
+    var tag = t.tagName ? t.tagName.toUpperCase() : '';
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+      || t.isContentEditable || (t.closest && !!t.closest('[contenteditable="true"]'));
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!ATT_CAN_UPLOAD) { return; }
+    var key = (e.key || '').toLowerCase();
+    if (!((e.ctrlKey || e.metaKey) && key === 'v') || e.altKey || e.shiftKey) { return; }
+    if (attPasteTargetIsField()) { return; } /* normal paste into a field */
+    e.preventDefault();
+    if (!navigator.clipboard || !navigator.clipboard.read) { return; }
+    navigator.clipboard.read().then(function (items) {
+      var textDone = false;
+      var chain = Promise.resolve();
+      $.each(items || [], function (i, ci) {
+        if (ci.types.indexOf('image/png') !== -1 || ci.types.indexOf('image/jpeg') !== -1) {
+          chain = chain.then(function () {
+            return ci.getType(ci.types.indexOf('image/png') !== -1 ? 'image/png' : 'image/jpeg');
+          }).then(function (blob) { processUploadFile(blob); });
+          textDone = true;
+        }
+      });
+      chain.then(function () {
+        if (textDone) { return; }
+        return navigator.clipboard.readText().then(function (txt) {
+          if (!txt || !$.trim(txt)) { return; }
+          var t = $.trim(txt);
+          var u = attNormalizeUrl(t);
+          if (u) { attAddLinkAndShot(u); } else { processPasteText(t); }
+        });
+      }).catch(function () { /* clipboard refused — the paste box still works */ });
+    }).catch(function () {});
+  }, false);
   /* Enter in the paste box acts like the "Paste in" button */
   $('#uploadPaste').on('keydown', function (e) {
     if (e.key !== 'Enter') { return; }
