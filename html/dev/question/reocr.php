@@ -244,6 +244,7 @@ $meta['ocrLangAsk'] = false;
 $meta['pending'] = array_values(array_filter(
     (array)($meta['pending'] ?? []),
     static fn(string $n): bool => stripos($n, 'document language') === false
+        && stripos($n, 'original language') === false
         && stripos($n, 'English translation') === false
 ));
 if ($transFailed) {

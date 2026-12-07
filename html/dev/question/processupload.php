@@ -669,7 +669,7 @@ if ($pdfPath !== null) {
     } elseif ($ocrLangConfident && $ocrLang !== null) {
         $argosFrom = ocrToArgosCode($ocrLang);
     } elseif (!$ocrLangConfident) {
-        $pending[] = 'the document language is not confirmed yet — the English overlay is built after you confirm it in the attachment details';
+        $pending[] = 'the original language of the document is not chosen yet — the English overlay is built after you choose it in the attachment details';
     }
     if ($argosFrom !== null && count($allLines) > 0) {
         $translated = argosTranslateBatch($argosFrom, array_map(static fn(array $x): string => $x['text'], $allLines));
@@ -812,16 +812,16 @@ $meta = [
     'nextcloudPath' => $nextcloudPath,
     'processedAt' => gmdate('c'),
 ];
-/* the document language question: the user confirms the detection (or
- * picks the right language) in the attachment details, reocr.php then
- * re-recognizes the pages in the chosen language */
+/* the original language of the document: shown as a passive hint — the
+ * language field in the attachment details is always there, changing it
+ * makes reocr.php re-recognize the pages in the chosen language */
 if ($ocrLangAsk) {
     if ($ocrLangConfident && $ocrLangName !== null) {
-        $pending[] = 'the document language was detected as ' . $ocrLangName
-            . ' — is that correct? Please confirm or change it in the attachment details';
+        $pending[] = 'the original language was detected as ' . $ocrLangName
+            . ' — you can change it in the attachment details';
     } else {
-        $pending[] = 'the document language could not be determined'
-            . ' — please pick it in the attachment details';
+        $pending[] = 'the original language could not be determined'
+            . ' — please choose it in the attachment details';
     }
 }
 $meta['ocrLanguage'] = ($ocrLangConfident && $ocrLang !== null) ? $ocrLang : null;

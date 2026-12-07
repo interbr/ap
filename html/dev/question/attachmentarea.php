@@ -332,13 +332,15 @@ $(function(){
             got++;
           }
         }
-        /* the document language question (documents: mode=json meta) */
+        /* the original language of documents (mode=json meta) — adopted
+         * also when the ask is already settled, so the always-shown
+         * language field can preselect it */
         if ((it.kind === 'document' || it.kind === 'pdf')) { it._ocrInfoAsked = true; }
-        if (up && (it.kind === 'document' || it.kind === 'pdf') && up.ocrLangAsk) {
-          if (!it.ocrLangAsk) { it.ocrLangAsk = true; got++; }
+        if (up && (it.kind === 'document' || it.kind === 'pdf')) {
+          if (up.ocrLangAsk && !it.ocrLangAsk) { it.ocrLangAsk = true; got++; }
           if (!it.ocrLanguage && up.ocrLanguage) { it.ocrLanguage = up.ocrLanguage; got++; }
           if (!it.ocrLanguageName && up.ocrLanguageName) { it.ocrLanguageName = up.ocrLanguageName; got++; }
-          if (up.ocrConfirmed && it.ocrLangAsk) { it.ocrConfirmed = true; it.ocrLangAsk = false; got++; }
+          if (up.ocrConfirmed && !it.ocrConfirmed) { it.ocrConfirmed = true; got++; }
         }
       });
       if (got) { renderAttGrid(); }
@@ -413,12 +415,12 @@ $(function(){
     item.officeToken = s.officeToken || null;
     item.cat = s.cat || null;
     item.text = s.text || null;
-    /* the document language question travels with the draft */
-    if (s.ocrLangAsk) {
-      item.ocrLangAsk = true;
-      item.ocrLanguage = s.ocrLanguage || null;
-      item.ocrLanguageName = s.ocrLanguageName || null;
-    }
+    /* the original language travels with the draft (the field is always
+     * shown for documents, not only while the ask is open) */
+    item.ocrLangAsk = s.ocrLangAsk === true;
+    item.ocrConfirmed = !!s.ocrConfirmed;
+    item.ocrLanguage = s.ocrLanguage || null;
+    item.ocrLanguageName = s.ocrLanguageName || null;
     if (s.dupNo) { item.dupNo = s.dupNo; }  /* the stable number from the draft */
     return item;
   }
@@ -1321,9 +1323,10 @@ $(function(){
         item.versions = { original: item.src, shortened: null };
         attStartBgPoll(item);
       }
-      /* the document language question (detection + confirm/re-recognize) */
-      if (res.ocrLangAsk) {
-        item.ocrLangAsk = true;
+      /* the original language of the document (the always-shown field) */
+      if ((it.kind === 'document' || it.kind === 'pdf')
+          && (res.ocrLangAsk || res.ocrLanguage)) {
+        item.ocrLangAsk = !!res.ocrLangAsk;
         item.ocrConfirmed = !!res.ocrConfirmed;
         item.ocrLanguage = res.ocrLanguage || null;
         item.ocrLanguageName = res.ocrLanguageName || null;
@@ -1802,46 +1805,23 @@ $(function(){
     $area.append($ov);
   }
 
-  /* Document language question (write side): the OCR step reports the
-   * detected language and the user confirms it — or picks any of the main
-   * languages from the dropdown, whose traineddata the server makes
-   * available on demand (reocr.php re-recognizes all pages). */
+  /* Original language of a document (write side): the field is ALWAYS
+   * there for documents — no confirm question, no result dialog. Changing
+   * the language re-recognizes all pages with that language and rebuilds
+   * the English overlay; the select stays locked until the result has
+   * arrived, so attempts run strictly one after another (unlimited). */
   function attOcrLangRow($area, item) {
-    if (ATT_CONTEXT !== 'write' || !item.ocrLangAsk || item.ocrConfirmed) { return; }
+    if (ATT_CONTEXT !== 'write' || !item.pages || !item.pages.length) { return; }
     $area.find('.attOcrLangRow').remove();
     var detectedCode = item.ocrLanguage || null;
     var detectedName = item.ocrLanguageName || null;
     var $row = $('<div class="attOcrLangRow"></div>');
-    $row.append($('<span class="attOcrLangLabel"></span>').text(detectedName
-      ? 'Document language: ' + detectedName + ' — correct?'
-      : 'Document language: could not be determined — please pick it:'));
+    $row.append($('<span class="attOcrLangLabel"></span>').text('Original language:'));
     function attStoredOf(it) {
       var m = /p=([^&]+)/.exec(it.src || '');
       return m ? decodeURIComponent(m[1]) : '';
     }
-    function attLangBusy(on) { $row.find('button, select').prop('disabled', on); }
-    /* ✓ the detected language was correct — just settle the question */
-    if (detectedName) {
-      var $yes = $('<button type="button" class="attOcrYes"></button>').text('✓ Yes');
-      $yes.on('click', function () {
-        attLangBusy(true);
-        $.post(ATT_BASE + 'reocr.php', { stored: attStoredOf(item), confirm: '1' })
-          .done(function (res) {
-            if (res && res.ok) {
-              item.ocrConfirmed = true;
-              item.pending = res.pending || [];
-              $row.fadeOut(function () { $row.remove(); });
-              renderAttGrid();
-            } else { attLangBusy(false); }
-          })
-          .fail(function () { attLangBusy(false); });
-        return false;
-      });
-      $row.append($yes);
-      $row.append($('<span class="attOcrOr"></span>').text(' or choose:'));
-    }
-    /* the dropdown: the curated main languages, detected preselected */
-    var $sel = $('<select class="attOcrSel" title="Language for the text recognition"></select>');
+    var $sel = $('<select class="attOcrSel" title="Original language of the document — changing it re-recognizes the text"></select>');
     var FALLBACK = { deu: 'German', eng: 'English', fra: 'French', spa: 'Spanish',
       ita: 'Italian', por: 'Portuguese', nld: 'Dutch', rus: 'Russian', pol: 'Polish' };
     function fillSel(langs) {
@@ -1862,13 +1842,18 @@ $(function(){
         fillSel(map);
       });
     }
-    $row.append($sel);
-    var $go = $('<button type="button" class="attOcrApply">Re-recognize text</button>');
-    $go.on('click', function () {
+    var $status = $('<span class="attOcrStatus"></span>');
+    if (item.ocrLangAsk && !item.ocrConfirmed && detectedName) {
+      $status.text('detected: ' + detectedName);
+    }
+    var busy = false;
+    $sel.on('change', function () {
       var lang = $sel.val();
-      if (!lang) { return false; }
-      attLangBusy(true);
-      $go.text('Re-recognizing …');
+      if (!lang || busy) { return false; }
+      var name = $sel.find('option:selected').text().replace(' (downloaded on use)', '');
+      busy = true;
+      $sel.prop('disabled', true);
+      $status.text('Recognizing text in ' + name + ' …');
       $.post(ATT_BASE + 'reocr.php', { stored: attStoredOf(item), language: lang })
         .done(function (res) {
           if (res && res.ok) {
@@ -1880,21 +1865,22 @@ $(function(){
             item.ocrLangAsk = false;
             renderAttGrid();
             attDisplay(item.id);
-            if (res.note) { attShowDescOverlay($('#attDisplayArea'), [res.note]); }
+            /* no result dialog: the overlay in the pages speaks for itself */
           } else {
-            attShowDescOverlay($('#attDisplayArea'), [(res && res.error) || 'the text recognition failed']);
-            attLangBusy(false);
-            $go.text('Re-recognize text');
+            busy = false;
+            $sel.prop('disabled', false);
+            $status.text((res && res.error) || 'the text recognition failed — please try again');
           }
         })
         .fail(function () {
-          attShowDescOverlay($('#attDisplayArea'), ['the text recognition failed (server error)']);
-          attLangBusy(false);
-          $go.text('Re-recognize text');
+          busy = false;
+          $sel.prop('disabled', false);
+          $status.text('the text recognition failed (server error) — please try again');
         });
       return false;
     });
-    $row.append($go);
+    $row.append($sel);
+    $row.append($status);
     $area.append($row);
   }
 
@@ -1915,8 +1901,8 @@ $(function(){
 
     if (item.kind === 'document' && item.pages && item.pages.length) {
       renderDocViewer($area, item);
-      /* the document language question (write side): confirm the detected
-       * language or pick another one — reocr.php re-recognizes the pages */
+      /* the original-language field (write side): pick the language —
+       * reocr.php re-recognizes the pages */
       attOcrLangRow($area, item);
     } else if (item.kind === 'audio' || item.kind === 'video') {
       /* custom player (speeds, version switch) with the transcript bound to it */
