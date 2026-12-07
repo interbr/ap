@@ -812,19 +812,16 @@ $(function(){
 
   /* Annotation stamps persist on the server (mediaextras.json, same stable
    * key as the per-file volume) — cleared browser storage does not lose
-   * the arrows, circles and question marks. */
-  var attStampSaveTimer = null;
+   * the arrows, circles and question marks. Saving happens on SETTING a
+   * stamp (and on removing one) immediately, no debounce: placing is a
+   * deliberate click, and a reload must never lose the last stamp. */
   function attSaveStamps(item) {
     if (ATT_CONTEXT !== 'write') { return; } /* the bearer annotates only */
     var k = attVolumeKey(item);
     if (!k) { return; } /* cloud documents etc. have no server file yet */
-    if (attStampSaveTimer) { clearTimeout(attStampSaveTimer); }
-    attStampSaveTimer = setTimeout(function () {
-      attStampSaveTimer = null;
-      $.post(ATT_BASE + 'mediasettings.php', {
-        volume: playerVolume, key: k, stamps: JSON.stringify(item.stamps || [])
-      }).fail(function () { /* closed or offline: keep them locally */ });
-    }, 500);
+    $.post(ATT_BASE + 'mediasettings.php', {
+      volume: playerVolume, key: k, stamps: JSON.stringify(item.stamps || [])
+    }).fail(function () { /* closed or offline: keep them locally */ });
   }
   function attApplyServerStamps(media, items) {
     if (!media || !media.stamps || typeof media.stamps !== 'object') { return; }
