@@ -113,6 +113,48 @@ if ($confirmOnly) {
         'ocrConfirmed' => true]);
 }
 
+/* ---------- already-recognized language: reuse the stored result ----------
+ * Once a language was recognized AND translated, its lines (positions,
+ * text, textEn) persist in the sidecar (ocrByLang). Picking that language
+ * again returns the saved overlay immediately — no second OCR run and no
+ * second translation. */
+if (!$confirmOnly && isset($meta['ocrByLang'][$language]['lines'])
+    && is_array($meta['ocrByLang'][$language]['lines'])) {
+    $cachedByPage = $meta['ocrByLang'][$language]['lines'];
+    $pages = [];
+    foreach ($meta['pages'] ?? [] as $p) {
+        $n = (int)($p['n'] ?? 0);
+        if (isset($cachedByPage[$n]) && is_array($cachedByPage[$n])) {
+            $p['lines'] = $cachedByPage[$n];
+        }
+        $pages[] = $p;
+    }
+    $meta['ocrLanguage'] = $language;
+    $meta['ocrLanguageName'] = $names[$language];
+    $meta['ocrConfirmed'] = true;
+    $meta['ocrLangAsk'] = false;
+    $meta['pending'] = array_values(array_filter(
+        (array)($meta['pending'] ?? []),
+        static fn(string $n): bool => stripos($n, 'document language') === false
+            && stripos($n, 'original language') === false
+            && stripos($n, 'English translation') === false
+    ));
+    file_put_contents($metaFile, json_encode($meta, JSON_UNESCAPED_UNICODE));
+    rjson([
+        'ok' => true,
+        'cached' => true,
+        'pages' => array_map(static function (array $p): array {
+            unset($p['jpgFile']);
+            return $p;
+        }, $pages),
+        'pending' => $meta['pending'],
+        'ocrLanguage' => $language,
+        'ocrLanguageName' => $names[$language],
+        'ocrConfirmed' => true,
+        'note' => null,
+    ]);
+}
+
 /* ---------- re-recognize in the chosen language ---------- */
 if (!is_file(TESSERACT_BIN)) {
     rjson(['ok' => false, 'error' => 'Tesseract is not available on the server.'], 500);
@@ -249,6 +291,13 @@ if ($language === 'eng') {
 }
 
 /* ---------- write the sidecar ---------- */
+$byPage = [];
+foreach ($pages as $p) {
+    $byPage[(int)($p['n'] ?? 0)] = $p['lines'];
+}
+/* the recognized+translated result persists per language: picking the
+ * same language again serves this cache instead of re-running everything */
+$meta['ocrByLang'][$language] = ['lines' => $byPage, 'at' => date('c')];
 $meta['pages'] = $pages;
 $meta['ocrLanguage'] = $language;
 $meta['ocrLanguageName'] = $names[$language];

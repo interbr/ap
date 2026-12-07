@@ -205,6 +205,7 @@ function qaGatherItems(string $safeID): array {
                 'thumb' => !empty($meta['thumb']) ? 'serveupload.php?p=' . rawurlencode(basename((string)$meta['thumb'])) : null,
                 'superfile' => !empty($meta['superfile']),
                 'nextcloud' => $meta['nextcloudUrl'] ?? ($meta['nextcloud'] ?? null),
+                'docLangs' => isset($meta['docLangs']) && is_array($meta['docLangs']) ? array_values($meta['docLangs']) : [],
             ];
         }
     }

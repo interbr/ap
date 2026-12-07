@@ -195,6 +195,7 @@ $(function(){
       ocrLangAsk: it.ocrLangAsk === true && !it.ocrConfirmed,
       ocrLanguage: it.ocrLanguage || null,
       ocrLanguageName: it.ocrLanguageName || null,
+      docLangs: $.isArray(it.docLangs) ? it.docLangs : [],
       superfile: it.superfile === true, officeToken: it.officeToken || null,
       cat: it.cat || null, text: it.text || null,
       dupNo: it.dupNo || null
@@ -326,6 +327,10 @@ $(function(){
           if (!it.ocrLanguage && up.ocrLanguage) { it.ocrLanguage = up.ocrLanguage; got++; }
           if (!it.ocrLanguageName && up.ocrLanguageName) { it.ocrLanguageName = up.ocrLanguageName; got++; }
           if (up.ocrConfirmed && !it.ocrConfirmed) { it.ocrConfirmed = true; got++; }
+          if ($.isArray(up.docLangs) && up.docLangs.length
+              && (!$.isArray(it.docLangs) || !it.docLangs.length)) {
+            it.docLangs = up.docLangs; got++;
+          }
         }
       });
       if (got) { renderAttGrid(); }
@@ -406,6 +411,7 @@ $(function(){
     item.ocrConfirmed = !!s.ocrConfirmed;
     item.ocrLanguage = s.ocrLanguage || null;
     item.ocrLanguageName = s.ocrLanguageName || null;
+    item.docLangs = $.isArray(s.docLangs) ? s.docLangs : [];
     if (s.dupNo) { item.dupNo = s.dupNo; }  /* the stable number from the draft */
     return item;
   }
@@ -574,6 +580,7 @@ $(function(){
         it.officeToken = s.officeToken || null;
         it.size = s.size || null;
         it.superfile = s.superfile === true;
+        it.docLangs = $.isArray(s.docLangs) ? s.docLangs : [];
         if (it.pages) {
           /* page urls are relative (pages/<token>/…) — prefix them too */
           $.each(it.pages, function (j, p) {
@@ -1848,6 +1855,9 @@ $(function(){
             item.ocrLangAsk = false;
             renderAttGrid();
             attDisplay(item.id);
+            /* already-recognized language: the saved overlay came back
+             * instantly (no second OCR, no second translation) */
+            if (res.cached) { $status.text('saved result — shown instantly'); }
             /* no result dialog: the overlay in the pages speaks for itself */
           } else {
             busy = false;
@@ -1866,6 +1876,85 @@ $(function(){
     $row.append($status);
     $area.append($row);
   }
+
+  /* Languages used in a document (write side): a custom drop-down where
+   * each of the main languages can be marked ("used in this document")
+   * or unmarked. The marks are stored in the attachment sidecar
+   * (doclangs.php) and ride along to the answer system, where they are
+   * shown read-only. */
+  function attDocLangsRow($area, item) {
+    if (ATT_CONTEXT !== 'write' || !item.pages || !item.pages.length) { return; }
+    $area.find('.attDocLangsRow').remove();
+    item.docLangs = $.isArray(item.docLangs) ? item.docLangs : [];
+    function attStoredOf(it) {
+      var m = /p=([^&]+)/.exec(it.src || '');
+      return m ? decodeURIComponent(m[1]) : '';
+    }
+    var $row = $('<div class="attDocLangsRow"></div>');
+    $row.append($('<span class="attOcrLangLabel"></span>').text('Languages in document:'));
+    var $toggle = $('<button type="button" class="attDocLangsToggle" title="Mark the languages used in this document"></button>');
+    function namesOf(codes) {
+      var out = [];
+      $.each(codes, function (i, c) { out.push(ATT_DOC_LANG_NAMES[c] || c); });
+      return out;
+    }
+    function refreshToggle() {
+      $toggle.text(item.docLangs.length ? namesOf(item.docLangs).join(', ') : 'mark languages …');
+      $toggle.toggleClass('hasMarks', item.docLangs.length > 0);
+    }
+    var $panel = $('<div class="attDocLangsPanel"></div>').hide();
+    function buildPanel() {
+      $panel.empty();
+      $.each(ATT_DOC_LANG_NAMES, function (code, name) {
+        var marked = item.docLangs.indexOf(code) !== -1;
+        var $opt = $('<button type="button" class="attDocLangOpt"></button>')
+          .text((marked ? '✓ ' : '· ') + name)
+          .toggleClass('marked', marked);
+        $opt.on('click', function () {
+          var idx = item.docLangs.indexOf(code);
+          if (idx === -1) { item.docLangs.push(code); } else { item.docLangs.splice(idx, 1); }
+          refreshToggle();
+          buildPanel();
+          $.post(ATT_BASE + 'doclangs.php', {
+            stored: attStoredOf(item), langs: JSON.stringify(item.docLangs)
+          }).fail(function () {
+            /* offline: the marks stay in the draft, the sidecar catches up */
+          });
+          return false;
+        });
+        $panel.append($opt);
+      });
+    }
+    refreshToggle();
+    $toggle.on('click', function (e) {
+      e.stopPropagation();
+      buildPanel();
+      $panel.toggle();
+      return false;
+    });
+    $(document).off('click.attDocLangs').on('click.attDocLangs', function () { $panel.hide(); });
+    $row.append($toggle);
+    $row.append($panel);
+    $area.append($row);
+  }
+
+  /* read-only info line (answer side): the languages marked in the
+   * question zone, shown under the document viewer */
+  function attDocLangsInfo($area, item) {
+    if (ATT_CONTEXT === 'write' || !item.docLangs || !item.docLangs.length) { return; }
+    $area.find('.attDocLangsInfo').remove();
+    var names = [];
+    $.each(item.docLangs, function (i, c) { names.push(ATT_DOC_LANG_NAMES[c] || c); });
+    $area.append($('<div class="attDocLangsInfo"></div>').text('Languages in document: ' + names.join(', ')));
+  }
+  var ATT_DOC_LANG_NAMES = {
+    deu: 'German', eng: 'English', fra: 'French', spa: 'Spanish',
+    ita: 'Italian', por: 'Portuguese', nld: 'Dutch', rus: 'Russian', pol: 'Polish',
+    ukr: 'Ukrainian', tur: 'Turkish', ces: 'Czech', swe: 'Swedish', dan: 'Danish',
+    nor: 'Norwegian', fin: 'Finnish', ell: 'Greek', hun: 'Hungarian', ron: 'Romanian',
+    ara: 'Arabic', heb: 'Hebrew', chi_sim: 'Chinese', jpn: 'Japanese',
+    kor: 'Korean', hin: 'Hindi'
+  };
 
   function attDisplay(id) {
     var item = attById(id);
@@ -1887,6 +1976,10 @@ $(function(){
       /* the original-language field (write side): pick the language —
        * reocr.php re-recognizes the pages */
       attOcrLangRow($area, item);
+      /* mark the languages used in the document (write side); the answer
+       * side shows them read-only */
+      attDocLangsRow($area, item);
+      attDocLangsInfo($area, item);
     } else if (item.kind === 'audio' || item.kind === 'video') {
       /* custom player (speeds, version switch) with the transcript bound to it */
       $area.append(attMediaPlayer(item));

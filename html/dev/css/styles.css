@@ -1999,3 +1999,88 @@ textarea {
     opacity: 0.5;
     cursor: default;
 }
+
+/* languages-in-document marks (write side) */
+.attDocLangsRow {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: #f4f8fd;
+    border: 1px solid #b9d4ee;
+    border-radius: 6px;
+    font-size: 12px;
+    color: #24435f;
+}
+
+.attDocLangsRow .attDocLangsToggle {
+    font-size: 12px;
+    padding: 3px 10px;
+    border: 1px solid #b9d4ee;
+    border-radius: 5px;
+    background: #fff;
+    color: #24435f;
+    cursor: pointer;
+    max-width: 100%;
+    text-align: left;
+}
+
+.attDocLangsRow .attDocLangsToggle.hasMarks {
+    background: #e8f1fb;
+    border-color: #7aa8d8;
+    font-weight: bold;
+}
+
+.attDocLangsRow .attDocLangsPanel {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    margin-top: 4px;
+    padding: 6px;
+    background: #fff;
+    border: 1px solid #b9d4ee;
+    border-radius: 6px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    max-height: 260px;
+    overflow: auto;
+    min-width: 240px;
+}
+
+.attDocLangsRow .attDocLangOpt {
+    font-size: 12px;
+    text-align: left;
+    padding: 3px 8px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #24435f;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.attDocLangsRow .attDocLangOpt:hover {
+    background: #eef4fb;
+}
+
+.attDocLangsRow .attDocLangOpt.marked {
+    background: #e8f1fb;
+    font-weight: bold;
+}
+
+/* languages-in-document read-only info (answer side) */
+.attDocLangsInfo {
+    margin-top: 8px;
+    padding: 6px 10px;
+    background: #f4f8fd;
+    border: 1px solid #b9d4ee;
+    border-radius: 6px;
+    font-size: 12px;
+    color: #24435f;
+}
