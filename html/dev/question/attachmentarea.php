@@ -390,6 +390,10 @@ $(function(){
         });
       }
       wqTopUpFromServer();
+      /* the bearer's annotation stamps stored on the server (they survive
+       * a cleared browser storage) — the draft overlay above already
+       * applied locally known stamps, so it wins */
+      attApplyServerStamps(r.media, attItems);
       renderAttGrid();
       if (recalled || overlaid || wqDirty) {
         $('<div class="textdiv" id="wqDraftNotice"></div>')
@@ -467,6 +471,8 @@ $(function(){
           });
         }
       });
+      /* stamps stored on the server with the question complex */
+      attApplyServerStamps(d.media, attItems);
       renderAttGrid();
     });
   })();
@@ -651,6 +657,33 @@ $(function(){
   function attVolumeFor(item) {
     var k = attVolumeKey(item);
     return (k && typeof attFileVolumes[k] === 'number') ? attFileVolumes[k] : playerVolume;
+  }
+
+  /* Annotation stamps persist on the server (mediaextras.json, same stable
+   * key as the per-file volume) — cleared browser storage does not lose
+   * the arrows, circles and question marks. */
+  var attStampSaveTimer = null;
+  function attSaveStamps(item) {
+    if (ATT_CONTEXT !== 'write') { return; } /* the bearer annotates only */
+    var k = attVolumeKey(item);
+    if (!k) { return; } /* cloud documents etc. have no server file yet */
+    if (attStampSaveTimer) { clearTimeout(attStampSaveTimer); }
+    attStampSaveTimer = setTimeout(function () {
+      attStampSaveTimer = null;
+      $.post(ATT_BASE + 'mediasettings.php', {
+        volume: playerVolume, key: k, stamps: JSON.stringify(item.stamps || [])
+      }).fail(function () { /* closed or offline: keep them locally */ });
+    }, 500);
+  }
+  function attApplyServerStamps(media, items) {
+    if (!media || !media.stamps || typeof media.stamps !== 'object') { return; }
+    $.each(items || [], function (i, it) {
+      var k = attVolumeKey(it);
+      /* locally known stamps (draft overlay) win over the server basis */
+      if (k && $.isArray(media.stamps[k]) && !(it.stamps && it.stamps.length)) {
+        it.stamps = media.stamps[k];
+      }
+    });
   }
 
   function attSavePlayerVolume() {
@@ -1530,6 +1563,7 @@ $(function(){
         $st.on('click', function (e) {
           e.stopPropagation();
           item.stamps.splice(i, 1);
+          attSaveStamps(item);
           attDisplay(item.id);
           return false;
         });
@@ -1818,6 +1852,7 @@ $(function(){
         $st.on('click', function (e) {
           e.stopPropagation();
           item.stamps.splice(i, 1);
+          attSaveStamps(item);
           attDisplay(item.id);
           return false;
         });
@@ -1935,6 +1970,7 @@ $(function(){
         color: attCats[attActiveCat].color,
         page: item._curPage || 0   /* document pages; 0 for plain pictures */
       });
+      attSaveStamps(item);
       attDisplay(item.id);
     }
     if (window.PointerEvent) {

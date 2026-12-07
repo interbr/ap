@@ -9,6 +9,11 @@ declare(strict_types=1);
  * POST volume=0..1 + key=r:<token>|u:<file> + filevolume=0..1
  *                    → additionally stores the PER-FILE volume of that
  *                      recording/upload
+ * POST key=... + stamps=<json array>
+ *                    → stores the ANNOTATION STAMPS of that picture/
+ *                      document (arrow, circle, question marks) with the
+ *                      same stable key — they belong to the question
+ *                      complex and survive a cleared browser storage
  *
  * The extras live outside the webroot in
  *   /var/www/data_hdfepp.io/uploads/<questionID>/mediaextras.json
@@ -44,24 +49,46 @@ if ($answerZone || qaUploadBlocked($safeID)) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $volume = filter_var((string)($_POST['volume'] ?? ''), FILTER_VALIDATE_FLOAT);
-    if ($volume === false || $volume < 0 || $volume > 1) {
-        ms_exit(400, ['ok' => false, 'error' => 'Bad volume']);
-    }
     $extras = qaReadMediaExtras($safeID);
-    $extras['volume'] = round((float)$volume, 2);
+    /* default replay volume — optional now (a stamps-only POST omits it) */
+    $volume = filter_var((string)($_POST['volume'] ?? ''), FILTER_VALIDATE_FLOAT);
+    if ($volume !== false && $volume >= 0 && $volume <= 1) {
+        $extras['volume'] = round((float)$volume, 2);
+    }
     /* per-file volume: the client sends the file's stable key (recording
      * token "r:<token>" resp. upload "u:<stored file>") together with its
      * own level; files without an entry keep falling back to 'volume' */
     $key = preg_replace('/[^A-Za-z0-9._:-]/', '', (string)($_POST['key'] ?? '')); /* ':' kept: the r:/u: prefix */
     if ($key !== '' && mb_strlen($key) <= 200) {
         $fileVolume = filter_var((string)($_POST['filevolume'] ?? ''), FILTER_VALIDATE_FLOAT);
-        if ($fileVolume === false || $fileVolume < 0 || $fileVolume > 1) {
-            ms_exit(400, ['ok' => false, 'error' => 'Bad file volume']);
+        if ($fileVolume !== false && $fileVolume >= 0 && $fileVolume <= 1) {
+            if (!isset($extras['files']) || !is_array($extras['files'])) { $extras['files'] = []; }
+            if (count($extras['files']) < 500 || isset($extras['files'][$key])) {
+                $extras['files'][$key] = round((float)$fileVolume, 2);
+            }
         }
-        if (!isset($extras['files']) || !is_array($extras['files'])) { $extras['files'] = []; }
-        if (count($extras['files']) < 500 || isset($extras['files'][$key])) {
-            $extras['files'][$key] = round((float)$fileVolume, 2);
+        /* annotation stamps of that picture/document page — the same stable
+         * key; they belong to the question complex, so they persist on the
+         * server and survive a cleared browser storage */
+        $stampsRaw = json_decode((string)($_POST['stamps'] ?? ''), true);
+        if (is_array($stampsRaw)) {
+            $clean = [];
+            foreach (array_slice($stampsRaw, 0, 60) as $st) {
+                if (!is_array($st)) { continue; }
+                $x = (float)($st['x'] ?? 0);
+                $y = (float)($st['y'] ?? 0);
+                if ($x < 0 || $x > 100 || $y < 0 || $y > 100) { continue; }
+                $clean[] = [
+                    'type' => substr(preg_replace('/[^a-z]/i', '', (string)($st['type'] ?? '')), 0, 16),
+                    'glyph' => mb_substr((string)($st['glyph'] ?? ''), 0, 8),
+                    'x' => round($x, 1),
+                    'y' => round($y, 1),
+                    'color' => substr(preg_replace('/[^#a-zA-Z0-9(),.% ]/', '', (string)($st['color'] ?? '')), 0, 40),
+                    'page' => max(0, (int)($st['page'] ?? 0))
+                ];
+            }
+            if (!isset($extras['stamps']) || !is_array($extras['stamps'])) { $extras['stamps'] = []; }
+            $extras['stamps'][$key] = $clean;
         }
     }
     if (!qaWriteMediaExtras($safeID, $extras)) {
