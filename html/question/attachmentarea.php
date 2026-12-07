@@ -269,6 +269,18 @@ $(function(){
     if (ta === b || a === tb) { return true; }
     return ta !== null && tb !== null && ta === tb;
   }
+  /* Same stored file under two names (e.g. a draft item saved before the
+   * server renamed a screenshot)? Compares the serveupload/getrecording
+   * target of two src urls. */
+  function attSrcSame(sa, sb) {
+    function key(u) {
+      if (!u) { return null; }
+      var m = String(u).match(/[?&](?:p|f)=([^&]+)/);
+      return m ? decodeURIComponent(m[1].replace(/\+/g, '%20')) : null;
+    }
+    var ka = key(sa), kb = key(sb);
+    return ka !== null && kb !== null && ka === kb;
+  }
 
   function wqReviveItem(s) {
     var item = attAdd({
@@ -346,6 +358,7 @@ $(function(){
           var hit = null;
           $.each(attItems, function (j, it) {
             if (!hit && s.name && attRecSame(s.name, it.name)) { hit = it; }
+            if (!hit && attSrcSame(s.src, it.src)) { hit = it; } /* same stored file */
           });
           if (hit) {
             /* client-side state over the server basis */
@@ -1035,6 +1048,10 @@ $(function(){
       if (item.kind === 'audio' || item.kind === 'video' || item.kind === 'image' || item.kind === 'other' || item.kind === 'document') {
         item.src = ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(res.stored);
       }
+      /* adopt the server's name (e.g. the screenshot gets
+       * "<host>-screenshot.png"): the draft then matches the server item
+       * on recall instead of duplicating it under the placeholder name */
+      if (res.name) { item.name = res.name; }
       item.pages = (res.pages && res.pages.length) ? res.pages : null;
       item.thumb = res.thumb ? ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(res.thumb) : null;
       item.pending = res.pending || [];
