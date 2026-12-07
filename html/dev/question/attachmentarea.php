@@ -2992,13 +2992,19 @@ $(function(){
         .text('No uploaded .html files in this question yet — drop or select one above, then choose it in the attachment grid.'));
       return;
     }
-    if (items.length === 1) { attHtmlFrame(items[0], false); return; }
+    /* single or not: the confirmation with the duck comes first */
+    if (items.length === 1) { attHtmlPlaceholder(items[0]); return; }
     var $wrap = $('<div class="attHtmlList"></div>')
       .append($('<div class="attDisplayText"></div>')
         .text(items.length + ' uploaded .html files — click one to show it in the secure frame:'));
     $.each(items, function (i, it) {
       $wrap.append($('<button type="button" class="attHtmlPick"></button>').text(it.name)
-        .on('click', function () { attHtmlFrame(it, true); return false; }));
+        .on('click', function () {
+          /* every open path confirms first: the duck-and-pond placeholder,
+           * never a direct load into the frame */
+          attHtmlPlaceholder(it);
+          return false;
+        }));
     });
     $area.empty().data('attId', null).append($wrap);
   }
