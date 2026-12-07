@@ -158,7 +158,8 @@ $(function(){
       note: it.note || '', stamps: it.stamps || [],
       transcript: it.transcript || null, versions: it.versions || null,
       superfile: it.superfile === true, officeToken: it.officeToken || null,
-      cat: it.cat || null, text: it.text || null
+      cat: it.cat || null, text: it.text || null,
+      dupNo: it.dupNo || null
     };
   }
   function wqComplexSnapshot() {
@@ -302,6 +303,7 @@ $(function(){
     item.officeToken = s.officeToken || null;
     item.cat = s.cat || null;
     item.text = s.text || null;
+    if (s.dupNo) { item.dupNo = s.dupNo; }  /* the stable number from the draft */
     return item;
   }
 
@@ -374,6 +376,7 @@ $(function(){
             if (s.cat) { hit.cat = s.cat; }
             if (s.stamps && s.stamps.length) { hit.stamps = s.stamps; }
             if (s.size) { hit.size = s.size; }
+            if (s.dupNo) { hit.dupNo = s.dupNo; }
             overlaid++;
           } else if (s.src && s.src.indexOf('blob:') !== 0) {
             /* plain links (src = http…) are remnants of the OLD url-paste
@@ -1021,6 +1024,23 @@ $(function(){
     if (!document.hidden) { attPollCloudThumbs(); }
   });
 
+  /* Stable duplicate-name numbering: a second item with an existing name
+   * gets the next number ONCE ("name.png (2)", "(3)") — the number never
+   * shifts afterwards, deleting "(2)" leaves "(3)" as "(3)". */
+  function attDisplayName(item) {
+    return item.name + (item.dupNo && item.dupNo > 1 ? ' (' + item.dupNo + ')' : '');
+  }
+  function attAssignDupNo(item) {
+    var max = 0, any = false;
+    $.each(attItems, function (i, it) {
+      if (it !== item && it.name === item.name) {
+        any = true;
+        if (it.dupNo && it.dupNo > max) { max = it.dupNo; }
+      }
+    });
+    item.dupNo = any ? (max >= 1 ? max + 1 : 2) : null;
+  }
+
   function attAdd(opts) {
     var item = {
       id: attNextId++,
@@ -1042,6 +1062,7 @@ $(function(){
     };
     if (item.blob && !item.src) { item.src = URL.createObjectURL(item.blob); }
     attItems.push(item);
+    attAssignDupNo(item);
     renderAttGrid();
     attDisplay(item.id);
     return item;
@@ -1059,7 +1080,7 @@ $(function(){
       /* adopt the server's name (e.g. the screenshot gets
        * "<host>-screenshot.png"): the draft then matches the server item
        * on recall instead of duplicating it under the placeholder name */
-      if (res.name) { item.name = res.name; }
+      if (res.name) { item.name = res.name; attAssignDupNo(item); }
       item.pages = (res.pages && res.pages.length) ? res.pages : null;
       item.thumb = res.thumb ? ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(res.thumb) : null;
       item.pending = res.pending || [];
@@ -1236,6 +1257,7 @@ $(function(){
         item.processing = false;
         if (res && res.ok) {
           item.name = res.name;
+          attAssignDupNo(item);
           item.nextcloud = res.nextcloud || null;
       item.size = res.size || null;
           item.pending = res.pending || [];
@@ -1301,7 +1323,7 @@ $(function(){
   function attCell(item) {
     var $cell = $('<div class="attCell" data-id="' + item.id + '"></div>');
     var $body = $('<div class="attCellBody"></div>');
-    var $name = $('<div class="attCellName"></div>').text(item.name);
+    var $name = $('<div class="attCellName"></div>').text(attDisplayName(item));
     var $dot = $('<button type="button" class="attDot" title="Mark with the chosen color"></button>');
     /* only the writing process may remove — the answer zone / a sent
      * question is closed (serveupload policy), so no × there at all */
@@ -1490,7 +1512,7 @@ $(function(){
       return;
     }
     var catText = item.cat ? ' — marked: ' + item.cat : '';
-    $area.append($('<div class="attDisplayHead"></div>').text(item.name + catText));
+    $area.append($('<div class="attDisplayHead"></div>').text(attDisplayName(item) + catText));
 
     if (item.kind === 'document' && item.pages && item.pages.length) {
       renderDocViewer($area, item);
@@ -2032,7 +2054,7 @@ $(function(){
     $seek.on('change', function () { seeking = false; });
 
     var $box = $('<div class="attMediaBox"></div>');
-    $box.append($('<div class="pRow attBigName"></div>').text(item.name));
+    $box.append($('<div class="pRow attBigName"></div>').text(attDisplayName(item)));
     if (isVideo) { $box.append($('<div class="attVideoFrame"></div>').append($media)); }
     else { $box.append($media); }
     $box.append($seek,
@@ -2143,7 +2165,7 @@ $(function(){
     function pullThis() { attHtmlFrame(item, count > 1); }
     var $win = $('<div class="pullHtmlWin attHtmlConfirmWin"></div>');
     var $info = $('<div class="pullHtmlWinInfo"></div>')
-      .append($('<span class="attHtmlName"></span>').text(item.name),
+      .append($('<span class="attHtmlName"></span>').text(attDisplayName(item)),
         $('<span class="attHtmlSec"></span>')
           .text((item.size ? attFmtSize(item.size) + ' · ' : '') + '🔒 isolated after pull'));
     var $cmd = $('<input type="text" class="pullHtmlCmd" placeholder=\'type "pull html" here and press Enter — or swipe the lever below\'>');
@@ -2204,7 +2226,7 @@ $(function(){
       $bar.append($('<button type="button" class="attOverlayBtn"></button>').text('← all .html files')
         .on('click', function () { attPullHtml(); return false; }));
     }
-    $bar.append($('<span class="attHtmlName"></span>').text(item.name),
+    $bar.append($('<span class="attHtmlName"></span>').text(attDisplayName(item)),
       $('<span class="attHtmlSec">🔒 isolated · own scripts only</span>'));
     if (attIsSuperfile(item)) { $bar.append($('<span class="attSuperBadge">Superfile</span>')); }
     var $frameBits = [$bar,
