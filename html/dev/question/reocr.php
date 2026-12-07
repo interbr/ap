@@ -203,14 +203,17 @@ foreach ($meta['pages'] ?? [] as $p) {
     ];
 }
 
-/* English translation rebuilt (only de→en is installed; en keeps its text) */
+/* English translation rebuilt (the chosen language picks the from->en
+ * argos package; en keeps its text; an uninstalled pair stays original) */
+$argosFrom = $language === 'eng' ? null : ocrToArgosCode($language);
+$transFailed = false;
 if ($language === 'eng') {
     foreach ($pages as $pi => $p) {
         foreach ($p['lines'] as $li => $line) {
             $pages[$pi]['lines'][$li]['textEn'] = $line['text'];
         }
     }
-} elseif ($language === 'deu' && is_file(ARGOS_PY)) {
+} elseif ($argosFrom !== null) {
     $allLines = [];
     foreach ($pages as $pi => $page) {
         foreach ($page['lines'] as $li => $line) {
@@ -220,25 +223,15 @@ if ($language === 'eng') {
         }
     }
     if (count($allLines) > 0) {
-        $batchIn = tempnam(sys_get_temp_dir(), 'argo');
-        file_put_contents($batchIn, json_encode(
-            ['lines' => array_map(static fn(array $x): string => $x['text'], $allLines)],
-            JSON_UNESCAPED_UNICODE
-        ));
-        $translated = json_decode((string)shell_exec(
-            'HOME=' . escapeshellarg(ARGOS_HOME)
-            . ' XDG_DATA_HOME=' . escapeshellarg(ARGOS_DATA_DIR)
-            . ' XDG_CACHE_HOME=' . escapeshellarg(ARGOS_CACHE_DIR)
-            . ' XDG_CONFIG_HOME=' . escapeshellarg(ARGOS_CONFIG_DIR)
-            . ' ' . escapeshellarg(ARGOS_PY) . ' ' . escapeshellarg(ARGOS_SCRIPT)
-            . ' < ' . escapeshellarg($batchIn) . ' 2>> /var/www/data_hdfepp.io/argos-error.log'
-        ), true);
-        unlink($batchIn);
-        if (is_array($translated) && count($translated) === count($allLines)) {
-            foreach ($allLines as $i => $ref) {
-                $pages[$ref['pi']]['lines'][$ref['li']]['textEn'] = trim((string)$translated[$i]);
+        $translated = argosTranslateBatch($argosFrom, array_map(static fn(array $x): string => $x['text'], $allLines));
+        $done = 0;
+        foreach ($allLines as $i => $ref) {
+            if ($translated[$i] !== '') {
+                $pages[$ref['pi']]['lines'][$ref['li']]['textEn'] = $translated[$i];
+                $done++;
             }
         }
+        $transFailed = $done === 0;
     }
 }
 
@@ -251,7 +244,11 @@ $meta['ocrLangAsk'] = false;
 $meta['pending'] = array_values(array_filter(
     (array)($meta['pending'] ?? []),
     static fn(string $n): bool => stripos($n, 'document language') === false
+        && stripos($n, 'English translation') === false
 ));
+if ($transFailed) {
+    $meta['pending'][] = 'the English translation is not available yet';
+}
 file_put_contents($metaFile, json_encode($meta, JSON_UNESCAPED_UNICODE));
 
 rjson([
@@ -264,7 +261,7 @@ rjson([
     'ocrLanguage' => $language,
     'ocrLanguageName' => $names[$language],
     'ocrConfirmed' => true,
-    'note' => $language !== 'deu' && $language !== 'eng'
-        ? 'no English translation is installed for ' . $names[$language] . ' — the overlay shows the original text only'
+    'note' => $transFailed
+        ? 'the English translation is not available yet'
         : null,
 ]);

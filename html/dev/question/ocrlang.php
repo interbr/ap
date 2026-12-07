@@ -42,6 +42,45 @@ function ocrSystemTessdataDir(): string
     return '';
 }
 
+/** The argostranslate code for an OCR language code (chi_sim -> zh,
+ * nor -> nb, deu -> de …), or null when there is no translation pair. */
+function ocrToArgosCode(string $ocrCode): ?string
+{
+    $map = [
+        'deu' => 'de', 'fra' => 'fr', 'spa' => 'es', 'ita' => 'it', 'por' => 'pt',
+        'nld' => 'nl', 'rus' => 'ru', 'pol' => 'pl', 'ukr' => 'uk', 'tur' => 'tr',
+        'ces' => 'cs', 'swe' => 'sv', 'dan' => 'da', 'nor' => 'nb', 'fin' => 'fi',
+        'ell' => 'el', 'hun' => 'hu', 'ron' => 'ro', 'ara' => 'ar', 'heb' => 'he',
+        'chi_sim' => 'zh', 'jpn' => 'ja', 'kor' => 'ko', 'hin' => 'hi', 'eng' => 'en',
+    ];
+    return $map[strtolower($ocrCode)] ?? null;
+}
+
+/** Runs one argostranslate batch: from-language + lines -> English lines
+ * ("" per line when the from->en pair is not installed). */
+function argosTranslateBatch(string $fromCode, array $lines): array
+{
+    if ($lines === [] || !is_file(ARGOS_PY)) { return array_fill(0, count($lines), ''); }
+    $batchIn = tempnam(sys_get_temp_dir(), 'argo');
+    file_put_contents($batchIn, json_encode(
+        ['lines' => array_values($lines), 'from' => $fromCode],
+        JSON_UNESCAPED_UNICODE
+    ));
+    $translated = json_decode((string)shell_exec(
+        'HOME=' . escapeshellarg(ARGOS_HOME)
+        . ' XDG_DATA_HOME=' . escapeshellarg(ARGOS_DATA_DIR)
+        . ' XDG_CACHE_HOME=' . escapeshellarg(ARGOS_CACHE_DIR)
+        . ' XDG_CONFIG_HOME=' . escapeshellarg(ARGOS_CONFIG_DIR)
+        . ' ' . escapeshellarg(ARGOS_PY) . ' ' . escapeshellarg(ARGOS_SCRIPT)
+        . ' < ' . escapeshellarg($batchIn) . ' 2>> /var/www/data_hdfepp.io/argos-error.log'
+    ), true);
+    unlink($batchIn);
+    if (!is_array($translated) || count($translated) !== count($lines)) {
+        return array_fill(0, count($lines), '');
+    }
+    return array_map(static fn($s): string => trim((string)$s), $translated);
+}
+
 /** Codes that can be used for OCR right now (system dir + our downloads). */
 function ocrInstalledLanguages(): array
 {

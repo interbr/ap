@@ -650,11 +650,9 @@ if ($pdfPath !== null) {
     }
 
     /* English translation of the OCR lines (one argostranslate batch).
-     * Only German→English is installed in argos right now: a confidently
-     * detected English document keeps its text as the "translation"; a
-     * confidently detected OTHER language is not translated at all (the
-     * de→en model would garble it) — the language question in the
-     * attachment details tells the user. */
+     * The detected language picks the from->en package; English keeps its
+     * own text; an UNCONFIRMED language is not translated yet — the user
+     * is asked and reocr.php builds the overlay after the choice. */
     $allLines = [];
     foreach ($pages as $pi => $page) {
         foreach ($page['lines'] as $li => $line) {
@@ -663,33 +661,26 @@ if ($pdfPath !== null) {
             }
         }
     }
+    $argosFrom = null;
     if ($ocrLangConfident && $ocrLang === 'eng') {
         foreach ($allLines as $ref) {
             $pages[$ref['pi']]['lines'][$ref['li']]['textEn'] = $pages[$ref['pi']]['lines'][$ref['li']]['text'];
         }
-    } elseif ($ocrLangConfident && $ocrLang !== null && $ocrLang !== 'deu') {
-        $pending[] = 'no English translation is installed for ' . ($ocrLangName ?? $ocrLang)
-            . ' — the overlay shows the original text only';
-    } elseif (count($allLines) > 0 && is_file(ARGOS_PY)) {
-        $batchIn = tempnam(sys_get_temp_dir(), 'argo');
-        file_put_contents($batchIn, json_encode(
-            ['lines' => array_map(static fn(array $x): string => $x['text'], $allLines)],
-            JSON_UNESCAPED_UNICODE
-        ));
-        $translated = json_decode((string)shell_exec(
-            'HOME=' . escapeshellarg(ARGOS_HOME)
-            . ' XDG_DATA_HOME=' . escapeshellarg(ARGOS_DATA_DIR)
-            . ' XDG_CACHE_HOME=' . escapeshellarg(ARGOS_CACHE_DIR)
-            . ' XDG_CONFIG_HOME=' . escapeshellarg(ARGOS_CONFIG_DIR)
-            . ' ' . escapeshellarg(ARGOS_PY) . ' ' . escapeshellarg(ARGOS_SCRIPT)
-            . ' < ' . escapeshellarg($batchIn) . ' 2>> /var/www/data_hdfepp.io/argos-error.log'
-        ), true);
-        unlink($batchIn);
-        if (is_array($translated) && count($translated) === count($allLines)) {
-            foreach ($allLines as $i => $ref) {
-                $pages[$ref['pi']]['lines'][$ref['li']]['textEn'] = trim((string)$translated[$i]);
+    } elseif ($ocrLangConfident && $ocrLang !== null) {
+        $argosFrom = ocrToArgosCode($ocrLang);
+    } elseif (!$ocrLangConfident) {
+        $pending[] = 'the document language is not confirmed yet — the English overlay is built after you confirm it in the attachment details';
+    }
+    if ($argosFrom !== null && count($allLines) > 0) {
+        $translated = argosTranslateBatch($argosFrom, array_map(static fn(array $x): string => $x['text'], $allLines));
+        $done = 0;
+        foreach ($allLines as $i => $ref) {
+            if ($translated[$i] !== '') {
+                $pages[$ref['pi']]['lines'][$ref['li']]['textEn'] = $translated[$i];
+                $done++;
             }
-        } else {
+        }
+        if ($done === 0) {
             $pending[] = 'the English translation is not available yet';
         }
     }
