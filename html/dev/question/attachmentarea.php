@@ -109,28 +109,19 @@ $(function(){
 
 <?php if ($ATT_CTX === 'write'): ?>
   /* ---------- Preview / Categorize ----------
-   * Both button rows (above and below the form) start with ONLY "Preview".
-   * After the first preview the "Categorize Question" button appears on
-   * both rows. As soon as anything changes afterwards — the question text
-   * or a new/removed attachment — its label becomes "Preview & Categorize"
-   * (the preview is out of date). Clicking it saves the text, opens the
+   * The single button row above the attachment area starts with ONLY
+   * "Preview". After the first preview the "Categorize Question" button
+   * appears next to it. Clicking Categorize saves the text, opens the
    * preview and auto-expands the category form. */
   var wqPreviewed = false;        /* was the preview opened at least once? */
-  var wqDirtySincePreview = false; /* changed since that preview? */
 
   function wqSyncCategorize() {
-    var $btns = $('#clickCategorizeAbove, #clickCategorizeBelow');
+    var $btns = $('#clickCategorizeAbove');
     if (!wqPreviewed) { $btns.hide(); return; }
-    $btns.text(wqDirtySincePreview ? 'Preview & Categorize' : 'Categorize Question').show();
-  }
-  /* any change to the question or its attachments after the preview */
-  function wqMarkChanged() {
-    if (!wqPreviewed || wqDirtySincePreview) { return; }
-    wqDirtySincePreview = true;
-    wqSyncCategorize();
+    $btns.show();
   }
 
-  $('#clickPreviewquestion, #clickPreviewquestionBelow').on('click', function(){
+  $('#clickPreviewquestion').on('click', function(){
     var question = $("textarea#content").val();
     $.ajax({
       type: "POST",
@@ -144,17 +135,15 @@ $(function(){
         if (typeof wqDraftKeep === 'function') { wqDraftKeep(); }
         /* the Categorize button appears from the first preview on */
         wqPreviewed = true;
-        wqDirtySincePreview = false;
         wqSyncCategorize();
       }
     });
     return false;
   });
 
-  /* Categorize (both rows): saves the text like Preview does, opens the
-   * preview and auto-expands the category form (categorize=1) — after a
-   * change the button is "Preview & Categorize", so both happen at once */
-  $('#clickCategorizeAbove, #clickCategorizeBelow').on('click', function(){
+  /* Categorize: saves the text like Preview does, opens the preview and
+   * auto-expands the category form (categorize=1) */
+  $('#clickCategorizeAbove').on('click', function(){
     var question = $("textarea#content").val();
     $.ajax({
       type: "POST",
@@ -165,15 +154,11 @@ $(function(){
         $('#writeQuestionIDInfo').slideUp(1000);
         if (typeof wqDraftKeep === 'function') { wqDraftKeep(); }
         wqPreviewed = true;
-        wqDirtySincePreview = false;
         wqSyncCategorize();
       }
     });
     return false;
   });
-
-  /* the question field counts as a change (after the first preview) */
-  $("textarea#content").on('input change', wqMarkChanged);
 
   /* ---------- Question-state persistence: localStorage + assentin revival ----------
    * The whole question state is remembered by the browser until the
@@ -1286,8 +1271,7 @@ $(function(){
     };
     if (item.blob && !item.src) { item.src = URL.createObjectURL(item.blob); }
     attItems.push(item);
-    /* a new attachment is a change for the Preview & Categorize logic */
-    if (ATT_CONTEXT === 'write' && typeof wqMarkChanged === 'function') { wqMarkChanged(); }
+    /* (no dirty tracking anymore: the Categorize button keeps its label) */
     attAssignDupNo(item);
     renderAttGrid();
     attDisplay(item.id);
@@ -1710,8 +1694,7 @@ $(function(){
       }
       if (item.blob && item.src) { URL.revokeObjectURL(item.src); }
       attItems = $.grep(attItems, function (x) { return x.id !== item.id; });
-      /* a removed attachment is a change for the Preview & Categorize logic */
-      if (ATT_CONTEXT === 'write' && typeof wqMarkChanged === 'function') { wqMarkChanged(); }
+      /* (no dirty tracking anymore: the Categorize button keeps its label) */
       if ($('#attDisplayArea').data('attId') === item.id) {
         $('#attDisplayArea').empty()
           .append('<div class="attDisplayEmpty">Choose an attachment below to show it here enlarged.</div>')

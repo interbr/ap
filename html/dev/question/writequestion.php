@@ -17,8 +17,4 @@ header('Pragma: no-cache');
       <button id="clickCategorizeAbove" type="button" style="display:none" title="Open the preview with the category form">Categorize Question</button>
     </div>
     <?php $ATT_CTX = 'write'; $ATT_BASE = ''; require __DIR__ . '/attachmentarea.php'; ?>
-    <div class="textdiv" id="writeQuestionPreviewBelow">
-      <button id="clickPreviewquestionBelow" type="button">Preview</button>
-      <button id="clickCategorizeBelow" type="button" style="display:none" title="Open the preview with the category form">Categorize Question</button>
-    </div>
 </div>
