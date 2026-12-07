@@ -1013,7 +1013,7 @@ $(function(){
   /* Pasted text becomes a styled document: title, paragraphs, lists,
    * converted to PDF on the server and shown in the document viewer with
    * the translation overlay (original language and English). */
-  function processPasteText(text) {
+  function processPasteText(text, richHtml) {
     if (!ATT_CAN_UPLOAD) { return; }
     var first = '';
     $.each(text.split('\n'), function (i, l) {
@@ -1025,6 +1025,7 @@ $(function(){
       + '" — it appears in the attachment grid below and is converted to PDF with translation.').show();
     var fd = new FormData();
     fd.append('pastetext', text);
+    if (richHtml && $.trim(richHtml)) { fd.append('pastehtml', richHtml); } /* rich formatting */
     fd.append('name', first || 'Pasted text');
     $.ajax({
       type: 'POST',
@@ -2247,7 +2248,11 @@ $(function(){
       var t = $.trim(text);
       var u = attNormalizeUrl(t);
       if (u) { attAddLinkAndShot(u); }
-      else { processPasteText(t); }
+      else {
+        /* rich variant when the clipboard carries formatting (text/html) */
+        var rh = oe.clipboardData.getData('text/html');
+        processPasteText(t, rh && $.trim(rh) ? rh : null);
+      }
       $('#uploadPaste').val('');
       return true;
     }
@@ -2287,11 +2292,22 @@ $(function(){
       });
       chain.then(function () {
         if (textDone) { return; }
-        return navigator.clipboard.readText().then(function (txt) {
-          if (!txt || !$.trim(txt)) { return; }
-          var t = $.trim(txt);
-          var u = attNormalizeUrl(t);
-          if (u) { attAddLinkAndShot(u); } else { processPasteText(t); }
+        /* rich variant: the clipboard's text/html next to the plain text */
+        var htmlItem = null;
+        $.each(items || [], function (i, ci) {
+          if (!htmlItem && ci.types && ci.types.indexOf('text/html') !== -1) { htmlItem = ci; }
+        });
+        var htmlP = htmlItem
+          ? htmlItem.getType('text/html').then(function (b) { return b.text(); }).catch(function () { return ''; })
+          : Promise.resolve('');
+        return htmlP.then(function (richHtml) {
+          return navigator.clipboard.readText().then(function (txt) {
+            if (!txt || !$.trim(txt)) { return; }
+            var t = $.trim(txt);
+            var u = attNormalizeUrl(t);
+            if (u) { attAddLinkAndShot(u); }
+            else { processPasteText(t, (richHtml && $.trim(richHtml)) || null); }
+          });
         });
       }).catch(function () { /* clipboard refused — the paste box still works */ });
     }).catch(function () {});

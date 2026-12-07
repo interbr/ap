@@ -48,6 +48,11 @@ if (qaUploadBlocked($safeID)) {
 }
 $pasteText = $_POST['pastetext'] ?? null;
 $isPaste = is_string($pasteText) && trim($pasteText) !== '';
+/* rich variant: the clipboard's text/html alongside the plain text —
+ * sanitized below, preferred over the plain rendering when usable */
+$pasteHtml = $_POST['pastehtml'] ?? null;
+$isPasteHtml = is_string($pasteHtml) && trim($pasteHtml) !== ''
+    && mb_strlen($pasteHtml) <= 512 * 1024;
 $hasShot = trim((string)($_POST['shoturl'] ?? '')) !== '';
 if (!$isPaste && !$hasShot && (!isset($_FILES['upload']) || !is_uploaded_file($_FILES['upload']['tmp_name'] ?? ''))) {
     respond(400, ['ok' => false, 'error' => 'No upload received']);
@@ -129,7 +134,27 @@ if ($isPaste) {
     $safeName .= '.html';
     $ext = 'html';
     $stored = $dir . '/' . $token . '-' . $safeName;
-    $html = pasteToHtml($pasteText);
+    $html = '';
+    if ($isPasteHtml) { $html = pasteSanitizeHtml($pasteHtml); }
+    if (trim(strip_tags((string)$html)) === '') {
+        /* no usable rich clipboard content — the plain-text renderer */
+        $html = pasteToHtml($pasteText);
+    } else {
+        /* a FULL document (abiword shows a bare fragment as literal text) */
+        if ($isPasteHtml && !preg_match('/<h[1-3][\s>]/i', mb_substr((string)$html, 0, 300))) {
+            /* the rich paste carries no heading of its own: keep the plain
+             * first line as the document title in front of it */
+            $firstLine = '';
+            foreach (preg_split('/\r\n|\r|\n/', $pasteText) as $pl) {
+                $pl = trim($pl);
+                if ($pl !== '') { $firstLine = $pl; break; }
+            }
+            if ($firstLine !== '' && mb_strlen($firstLine) <= 90) {
+                $html = '<h1>' . htmlspecialchars($firstLine, ENT_QUOTES, 'UTF-8') . '</h1>' . $html;
+            }
+        }
+        $html = pasteHtmlTemplate($html);
+    }
     if (@file_put_contents($stored, $html) === false) {
         error_log('processupload: cannot write pasted text to ' . $stored);
         respond(500, ['ok' => false, 'error' => 'The pasted text could not be stored']);
@@ -160,6 +185,74 @@ if ($isPaste) {
         respond(500, ['ok' => false, 'error' => 'The file could not be stored']);
     }
     chmod($stored, 0664);
+}
+
+/* Rich clipboard content (clipboard "text/html"): rebuilt from a strict
+ * whitelist so nothing dangerous and nothing abiword cannot render
+ * survives. Formatting is kept (headings, bold/italic, lists, tables,
+ * links); scripts, styles, images with foreign sources and all event
+ * handlers are dropped. Returns '' when nothing usable remains. */
+function pasteSanitizeHtml(string $html): string
+{
+    $html = trim($html);
+    if ($html === '' || !str_contains($html, '<')) { return ''; }
+    $doc = new DOMDocument();
+    libxml_use_internal_errors(true);
+    $ok = $doc->loadHTML('<?xml encoding="utf-8"?>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING);
+    libxml_clear_errors();
+    if (!$ok) { return ''; }
+    $body = $doc->getElementsByTagName('body')->item(0);
+    if (!$body) { return ''; }
+    $keep = [
+        'p' => 1, 'br' => 1, 'hr' => 1,
+        'h1' => 1, 'h2' => 1, 'h3' => 1, 'h4' => 1, 'h5' => 1, 'h6' => 1,
+        'ul' => 1, 'ol' => 1, 'li' => 1,
+        'b' => 1, 'strong' => 1, 'i' => 1, 'em' => 1, 'u' => 1, 's' => 1,
+        'sub' => 1, 'sup' => 1, 'code' => 1, 'pre' => 1, 'blockquote' => 1,
+        'span' => 1, 'div' => 1,
+        'table' => 1, 'thead' => 1, 'tbody' => 1, 'tr' => 1, 'td' => 1, 'th' => 1,
+        'a' => 1,
+    ];
+    $pasteWalk = function (DOMNode $n) use (&$pasteWalk, $keep): string {
+        if ($n->nodeType === XML_TEXT_NODE) {
+            return htmlspecialchars($n->textContent, ENT_QUOTES, 'UTF-8');
+        }
+        if ($n->nodeType !== XML_ELEMENT_NODE) { return ''; }
+        $tag = strtolower($n->nodeName);
+        $inner = '';
+        foreach (iterator_to_array($n->childNodes) as $c) { $inner .= $pasteWalk($c); }
+        if (!isset($keep[$tag])) {
+            return $inner; /* unknown container: keep the content, drop the tag */
+        }
+        $attrs = '';
+        if ($tag === 'a') {
+            $href = $n->attributes->getNamedItem('href');
+            $href = $href ? trim((string)$href->nodeValue) : '';
+            if (preg_match('#^https?://#i', $href)) {
+                $attrs = ' href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"';
+            }
+        }
+        if ($tag === 'br') { return '<br/>'; }
+        if ($tag === 'hr') { return '<hr/>'; }
+        return '<' . $tag . $attrs . '>' . $inner . '</' . $tag . '>';
+    };
+    return trim($pasteWalk($body));
+}
+
+/* The document template abiword renders — a FULL html document (abiword
+ * shows a bare fragment as literal text). Both paste renderers use it. */
+function pasteHtmlTemplate(string $bodyHtml): string
+{
+    return '<!DOCTYPE html><html><head><meta charset="utf-8">'
+        . '<style>body { font-family: serif; font-size: 12pt; margin: 2.5cm; }'
+        . ' h1 { font-size: 18pt; margin-bottom: 12pt; }'
+        . ' h2, h3, h4 { font-size: 14pt; margin-bottom: 8pt; }'
+        . ' p { margin: 0 0 8pt 0; line-height: 1.35; }'
+        . ' li { margin-bottom: 4pt; }'
+        . ' table { border-collapse: collapse; }'
+        . ' td, th { border: 0.5pt solid #666; padding: 4pt 6pt; font-size: 10pt; }'
+        . ' blockquote { margin: 8pt 0 8pt 24pt; font-style: italic; }</style>'
+        . '</head><body>' . $bodyHtml . '</body></html>';
 }
 
 /* Pasted text -> simple styled HTML (abiword renders it to PDF):
@@ -214,16 +307,12 @@ function pasteToHtml(string $text): string
     $flushPara();
     $flushList();
 
-    $html = '<!DOCTYPE html><html><head><meta charset="utf-8">'
-        . '<style>body { font-family: serif; font-size: 12pt; margin: 2.5cm; }'
-        . ' h1 { font-size: 18pt; margin-bottom: 12pt; }'
-        . ' p { margin: 0 0 8pt 0; line-height: 1.35; }'
-        . ' blockquote { margin: 8pt 0 8pt 24pt; font-style: italic; }</style>'
-        . '</head><body>';
+    $html = '';
     if ($title !== '') { $html .= '<h1>' . $e($title) . '</h1>'; }
-    $html .= $body . '</body></html>';
-    return $html;
+    $html .= $body;
+    return pasteHtmlTemplate($html);
 }
+/* (the same template as pasteHtmlTemplate — kept local for the plain path) */
 
 /* ---------- kind detection ---------- */
 /* html/htm stay unprocessed: they are shown in a sandboxed iframe in the
