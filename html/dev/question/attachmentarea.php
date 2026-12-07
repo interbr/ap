@@ -2841,12 +2841,33 @@ $(function(){
     $switch.on('click', function () { showEnglish = !showEnglish; render(); return false; });
 
     /* follow the playback: highlight the current portion (whisper
-     * offsets are milliseconds — media.currentTime is seconds) */
+     * offsets are milliseconds — media.currentTime is seconds) and keep
+     * it scrolled into view while playing. Manual scrolling of the
+     * transcript pauses the auto-scroll for a few seconds. */
     if (media) {
+      var lastActive = -1, userScrollUntil = 0;
+      $body.on('wheel.attu touchmove.attu', function () {
+        userScrollUntil = Date.now() + 4000;
+        $body.stop(true, true); /* a running auto-scroll never fights the user */
+      });
       $(media).on('timeupdate.attt', function () {
         var t = media.currentTime, active = -1;
         $.each(tr.segments, function (i, seg) { if (t >= seg.from / 1000 - 0.15) { active = i; } });
         $.each($rows, function (i, $row) { $row.toggleClass('tActive', i === active); });
+        if (active !== -1 && active !== lastActive && !media.paused) {
+          var row = $rows[active][0];
+          var bTop = $body[0].getBoundingClientRect().top;
+          var rTop = row.getBoundingClientRect().top;
+          var rBottom = rTop + row.offsetHeight;
+          var outOfView = rTop < bTop + 2 || rBottom > bTop + $body[0].clientHeight - 2;
+          if (outOfView && Date.now() > userScrollUntil) {
+            var target = rTop - bTop + $body[0].scrollTop
+              - $body[0].clientHeight / 2 + row.offsetHeight / 2;
+            $body.stop(true).animate(
+              { scrollTop: Math.max(0, target) }, 300);
+          }
+        }
+        lastActive = active;
       });
     }
 
