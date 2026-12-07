@@ -119,8 +119,13 @@ if (is_dir($attDir)) {
     foreach ($files as $metaFile) {
         if (basename($metaFile) === 'mediaextras.json') { continue; } /* not an attachment */
         if (str_contains($metaFile, '/trash/')) { continue; } /* never list the trash */
+        /* whisper output (…-whisper-en.json, …-whisper-full-orig.json) sits
+         * next to the uploads for uploaded media — it is a transcript, not
+         * an attachment sidecar; without this skip it showed as ? (missing) */
+        if (preg_match('/-whisper-(full-)?(orig|en)\.json$/i', basename($metaFile))) { continue; }
         $meta = json_decode((string)file_get_contents($metaFile), true);
         if (!is_array($meta)) { continue; }
+        if (empty($meta['stored']) || empty($meta['kind'])) { continue; } /* not a sidecar */
         $stored = basename((string)($meta['stored'] ?? ''));
         $meta['exists'] = $stored !== '' && is_file($attDir . '/' . $stored);
         $meta['url'] = $stored !== '' ? 'serveupload.php?p=' . rawurlencode($stored) : null;

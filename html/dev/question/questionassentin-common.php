@@ -137,6 +137,8 @@ function qaGatherItems(string $safeID): array {
         sort($files);
         foreach ($files as $metaFile) {
             if (basename($metaFile) === 'mediaextras.json') { continue; }
+            /* whisper output next to the uploads is a transcript, not a sidecar */
+            if (preg_match('/-whisper-(full-)?(orig|en)\.json$/i', basename($metaFile))) { continue; }
             $meta = json_decode((string)file_get_contents($metaFile), true);
             if (!is_array($meta)) { continue; }
             $stored = basename((string)($meta['stored'] ?? ''));
