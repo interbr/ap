@@ -355,7 +355,11 @@ $(function(){
             if (s.size) { hit.size = s.size; }
             overlaid++;
           } else if (s.src && s.src.indexOf('blob:') !== 0) {
-            /* client-only item: office/cloud documents (Nextcloud), links */
+            /* plain links (src = http…) are remnants of the OLD url-paste
+             * flow — the screenshot attachment on the server replaces
+             * them; reviving them here would show every website twice */
+            if (s.kind === 'link' || /^https?:/i.test(s.src)) { return true; }
+            /* client-only item: office/cloud documents (Nextcloud) */
             wqReviveItem(s);
             recalled++;
           }
