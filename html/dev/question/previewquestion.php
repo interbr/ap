@@ -29,7 +29,6 @@ try {
 <div id="previewQuestionSlide">
   <div class="textdiv" id="previewQuestionInfo"><i>Your question will be:</i></div>
   <div class="textdiv" style="text-align:left;" id="previewQuestionText"><?php echo strip_tags($questionText, '<p><br>'); ?></div>
-  <div class="textdiv" id="buttonCategorizeQuestion"><button id="clickPreviewAgain" title="Save the text again and refresh this preview">Preview Question</button> <button id="clickCategorizeQuestion">Categorize Question</button></div>
   <div class="textdiv" id="questionAssentinBox">
     <div id="questionAssentinReader"><i>Loading the question-complex reader…</i></div>
   </div>
@@ -40,30 +39,12 @@ $(function(){
   /* the question-complex reader, served by questionassentin-format.php
    * from /var/www/data_hdfepp.io/ — reused later on the answer page */
   $('#questionAssentinReader').load('questionassentin-format.php?mode=read');
-  /* the Preview button, doubled where the Categorize button arises:
-   * saves the current textarea text and refreshes this preview */
-  $('#clickPreviewAgain').on('click', function(){
-    var question = $("textarea#content").val();
-    $.ajax({
-      type: "POST",
-      url: "savequestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>",
-      data: { question: question },
-      complete: function () {
-        $('#previewQuestion').load('previewquestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>').hide().fadeIn(1000);
-        /* the browser draft stays — only the dirty flag is settled */
-        if (typeof wqDraftKeep === 'function') { wqDraftKeep(); }
-      }
-    });
-    return false;
-  });
   function openCategorize() {
     $('#categorizeQuestionDiv').load('categorizequestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>').hide().fadeIn(1000);
     $('#writeQuestionTextarea').slideUp(1000);
     $('#previewQuestionInfo').slideDown(1000);
-    $('#buttonCategorizeQuestion').slideUp(1000);
     return false;
   }
-  $('#clickCategorizeQuestion').on('click', openCategorize);
   <?php if ($autoCategorize): ?>
   /* reached with &categorize=1 (the Categorize button above the form):
    * the category form opens right away */
