@@ -239,6 +239,10 @@ elseif (in_array($ext, $docExts, true)) { $kind = 'document'; }
 elseif (in_array($ext, $imgExts, true)) { $kind = 'image'; }
 elseif (in_array($ext, $audExts, true)) { $kind = 'audio'; }
 elseif (in_array($ext, $vidExts, true)) { $kind = 'video'; }
+/* pasted text arrives as styled HTML but must become a real DOCUMENT:
+ * the shared abiword -> PDF pipeline (pages, thumbnails, OCR overlay)
+ * renders it; as raw html it would fall into the sandboxed-iframe path */
+if ($isPaste && $kind === 'other') { $kind = 'document'; }
 
 /* ---------- superfile detection ----------
  * A "superfile" is an uploaded .html container: either named like a
@@ -546,7 +550,7 @@ if ($kind === 'document' || $kind === 'pdf') {
 /* ---------- sidecar JSON with the whole processing result ---------- */
 $meta = [
     'token' => $token,
-    'name' => $safeName,
+    'name' => $isPaste ? preg_replace('/\.html$/i', '', $safeName) : $safeName,
     'stored' => basename($stored),
     'kind' => $kind,
     'ext' => $ext,
@@ -565,7 +569,7 @@ file_put_contents($dir . '/' . $token . '.json', json_encode($meta, JSON_UNESCAP
 respond(200, [
     'ok' => true,
     'token' => $token,
-    'name' => $safeName,
+    'name' => $isPaste ? preg_replace('/\.html$/i', '', $safeName) : $safeName,
     'stored' => basename($stored),
     'kind' => $kind,
     'superfile' => $isSuperfile,

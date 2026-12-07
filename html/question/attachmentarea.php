@@ -41,7 +41,7 @@ $ATT_BASE = isset($ATT_BASE) ? (string)$ATT_BASE : '';
            Always visible; the template cell in the grid opens Audio, Video or the
            Create menu (Writer, Calc, Impress, Draw in Nextcloud/Collabora). -->
       <div id="mediaUploadPanel" class="mediaPanel">
-        <div class="mediaStatus">Attachments: drop a file here, paste one (picture, video, text or link — pasted text becomes a styled document), or select one — or use the new-attachment cell below the grid for a recording (Audio, Video) or a new office document (Create: Writer, Calc, Impress, Draw, opened in Nextcloud). Uploads will be worked on later with different file types. Click an attachment to show it enlarged above the grid; mark it one by one with the chosen color.</div>
+        <div class="mediaStatus">Attachments: drop a file here, paste one (picture, video, text or website — text becomes a styled document, a website address becomes a full-page screenshot), or select one — or use the new-attachment cell below the grid for a recording (Audio, Video) or a new office document (Create: Writer, Calc, Impress, Draw, opened in Nextcloud). Uploads will be worked on later with different file types. Click an attachment to show it enlarged above the grid; mark it one by one with the chosen color.</div>
         <div id="uploadDrop" class="mediaDrop">Drop a file here</div>
         <div class="mediaPasteRow">
           <input type="text" id="uploadPaste" placeholder="Paste a picture, a video, text or a link here (Ctrl+V)">
@@ -2044,13 +2044,29 @@ $(function(){
     });
     this.value = '';
   });
-  /* A website address: the link joins the grid right away, and the server
-   * takes a full-page screenshot of the site (puppeteer/Chrome) which
-   * arrives as an image attachment. */
+  /* Current TLDs (IANA) for recognizing website addresses WITHOUT a
+   * scheme ("example.com/question"). Loaded once, refreshed weekly by
+   * tldlist.php on the server. */
+  var attTldSet = null;
+  $.getJSON(ATT_BASE + 'tldlist.php').done(function (d) {
+    attTldSet = {};
+    $.each(d.tlds || [], function (i, t) { attTldSet[t] = true; });
+  });
+  function attNormalizeUrl(v) {
+    var s = $.trim(String(v || ''));
+    if (/^https?:\/\/\S+$/i.test(s)) { return s; }
+    if (!/^[a-z0-9][a-z0-9.\-]*\.[a-z0-9\-]+(\/\S*)?$/i.test(s)) { return null; }
+    var tld = s.split('/')[0].split('.').pop().toLowerCase();
+    if (!attTldSet || !attTldSet[tld]) { return null; }
+    return 'https://' + s;
+  }
+
+  /* A website address: the server takes a FULL-PAGE screenshot of the site
+   * (puppeteer/Chrome) which joins the grid as an image attachment. */
   function attAddLinkAndShot(url) {
-    attAdd({ name: url.replace(/^https?:\/\//i, '').slice(0, 40), src: url, kind: 'link' });
     if (!ATT_CAN_UPLOAD) { return; }
-    var item = attAdd({ name: url.replace(/^https?:\/\//i, '').slice(0, 60), kind: 'image', processing: true });
+    var hostPath = url.replace(/^https?:\/\//i, '');
+    var item = attAdd({ name: hostPath.split('/')[0].slice(0, 60), kind: 'image', processing: true });
     var fd = new FormData();
     fd.append('shoturl', url);
     $.ajax({
@@ -2085,7 +2101,8 @@ $(function(){
     if (text && $.trim(text)) {
       e.preventDefault();
       var t = $.trim(text);
-      if (/^https?:\/\/\S+$/i.test(t)) { attAddLinkAndShot(t); }
+      var u = attNormalizeUrl(t);
+      if (u) { attAddLinkAndShot(u); }
       else { processPasteText(t); }
       $('#uploadPaste').val('');
       return true;
@@ -2104,8 +2121,9 @@ $(function(){
   $('#uploadPasteBtn').on('click', function () {
     var v = $.trim($('#uploadPaste').val());
     if (!v) { return false; }
-    if (/^https?:\/\/\S+$/i.test(v)) {
-      attAddLinkAndShot(v);
+    var u = attNormalizeUrl(v);
+    if (u) {
+      attAddLinkAndShot(u);
     } else {
       /* styled document instead of unformatted paste */
       processPasteText(v);
