@@ -53,16 +53,12 @@ $ATT_BASE = isset($ATT_BASE) ? (string)$ATT_BASE : '';
            Create menu (Writer, Calc, Impress, Draw in Nextcloud/Collabora). -->
       <div id="mediaUploadPanel" class="mediaPanel">
         <div class="mediaStatus">Attachments: drop a file here, paste one (picture, video, text or website — text becomes a styled document, a website address becomes a full-page screenshot), or select one — or use the new-attachment cell below the grid for a recording (Audio, Video) or a new office document (Create: Writer, Calc, Impress, Draw, opened in Nextcloud). Uploads will be worked on later with different file types. Click an attachment to show it enlarged above the grid; mark it one by one with the chosen color.</div>
-        <div id="uploadDrop" class="mediaDrop">Drop a file here</div>
+        <div id="uploadDrop" class="mediaDrop">Drop a file here or <button id="uploadSelectBtn" type="button" class="mediaDropSelect">Select from your device</button><input type="file" id="uploadFileInput" style="display:none" multiple></div>
         <div class="mediaPasteRow">
           <input type="text" id="uploadPaste" placeholder="Paste a picture, a video, text or a link here (Ctrl+V)">
           <button id="uploadPasteBtn" type="button">Paste in</button>
         </div>
         <div id="attPasteNote" class="mediaStatus" style="display:none"></div>
-        <div class="mediaButtons">
-          <button id="uploadSelectBtn" type="button">Select file</button>
-          <input type="file" id="uploadFileInput" style="display:none" multiple>
-        </div>
 
         <div id="attDisplayArea" class="attDisplayArea">
           <div class="attDisplayEmpty">Choose an attachment below to show it here enlarged.</div>
@@ -1468,10 +1464,11 @@ $(function(){
    * answer side hides the upload form (drop area, paste, file selector and
    * the new-attachment cell) — the endpoints refuse anyway. */
   function attHideUploadForm() {
-    $('#uploadDrop, .mediaPasteRow, #uploadSelectBtn').each(function () {
+    /* the Select-from-your-device button lives inside #uploadDrop —
+     * hiding the drop area hides it too */
+    $('#uploadDrop, .mediaPasteRow').each(function () {
       $(this).hide();
     });
-    $('#uploadSelectBtn').parent('.mediaButtons').hide();
     $('#uploadPaste').prop('disabled', true);
     $('#mediaUploadPanel .mediaStatus').first()
       .text('Attachments: the question was sent — the complex is read-only here. Click an attachment to show it enlarged above the grid.');
@@ -1484,7 +1481,6 @@ $(function(){
     } else {
       $('#uploadDrop').show();
       $('.mediaPasteRow').show();
-      $('#uploadSelectBtn').parent('.mediaButtons').show();
       $('#uploadPaste').prop('disabled', false);
       if (attStatusOriginal) { $status.text(attStatusOriginal); }
     }

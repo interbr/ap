@@ -138,6 +138,24 @@ label.error {
     margin: 8px 0;
 }
 
+/* the file-selector button lives inside the drop area */
+.mediaDrop .mediaDropSelect {
+    display: inline-block;
+    margin: 4px 2px 0 2px;
+    padding: 4px 14px;
+    font-size: 12px;
+    border: 1px solid #b9d4ee;
+    border-radius: 14px;
+    background: #eef4fb;
+    color: #1a6fc4;
+    cursor: pointer;
+}
+
+.mediaDrop .mediaDropSelect:hover {
+    background: #e0ecf8;
+    border-color: #7aa8d8;
+}
+
 .mediaDropHover {
     border-color: #555;
     color: #333;
