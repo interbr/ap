@@ -449,6 +449,10 @@ $(function(){
     item.officeToken = s.officeToken || null;
     item.cat = s.cat || null;
     item.text = s.text || null;
+    /* background media state survives the revival (attAdd drops it):
+     * 'failed' shows the Retry button, pending/running the progress */
+    item.mediaBg = s.mediaBg || null;
+    item.mediaProgress = s.mediaProgress || null;
     /* the original language travels with the draft (the field is always
      * shown for documents, not only while the ask is open) */
     item.ocrLangAsk = s.ocrLangAsk === true;
@@ -797,6 +801,62 @@ $(function(){
     });
   }
 
+  /* ---------- Retry after a failed media processing ----------
+   * A failed RECORDING keeps its blob in the item — the Retry button
+   * re-runs the whole server pipeline (speech-pause cut, both whisper
+   * transcripts, translation) on the very same recording. A failed
+   * UPLOAD re-launches the background worker on the server copy
+   * (mediaretry.php). */
+  function attRecordingRetry(ph, kind, resultEl, upgrade) {
+    if (!ph.blob || ph.processing) { return; }
+    ph.pending = null;
+    ph.processing = true;
+    renderAttGrid();
+    if ($('#attDisplayArea').data('attId') === ph.id) { attDisplay(ph.id); }
+    uploadRecording(ph.blob, kind, resultEl, function (res) {
+      upgrade(res, ph);
+    });
+  }
+  function attRetryMediaBg(item) {
+    if (ATT_CONTEXT !== 'write' || item.mediaBg !== 'failed') { return; }
+    var m = /p=([^&]+)/.exec(item.src || '');
+    if (!m) { return; }
+    var stored = decodeURIComponent(m[1].replace(/\+/g, '%20'));
+    $.post(ATT_BASE + 'mediaretry.php', { p: stored })
+      .done(function (res) {
+        if (res && res.ok) {
+          item.mediaBg = 'pending';
+          item.pending = null;
+          item.versions = item.versions || { original: item.src, shortened: null };
+          item.versions.shortened = null;
+          attStartBgPoll(item);
+        } else {
+          item.pending = [(res && res.error) || 'the retry was refused'];
+        }
+        renderAttGrid();
+        if ($('#attDisplayArea').data('attId') === item.id) { attDisplay(item.id); }
+      })
+      .fail(function () {
+        item.pending = ['the retry request failed (server error)'];
+        renderAttGrid();
+        if ($('#attDisplayArea').data('attId') === item.id) { attDisplay(item.id); }
+      });
+  }
+  /* one click handler for both failure classes */
+  function attRetryProcessing(item) {
+    if (typeof item._retryRec === 'function') { item._retryRec(); }
+    else if (item.mediaBg === 'failed') { attRetryMediaBg(item); }
+  }
+  function attRetryBtn(item, label) {
+    return $('<button type="button" class="attRetryBtn"></button>')
+      .text(label || '↻ Retry processing')
+      .on('click', function (e) {
+        e.stopPropagation();
+        attRetryProcessing(item);
+        return false;
+      });
+  }
+
   /* ---------- Full width audio player with prominent speed settings ---------- */
   var SPEEDS = [0.75, 1, 1.5, 2, 2.5, 3];
 
@@ -1054,11 +1114,16 @@ $(function(){
           name: 'Video — being processed', blob: blob, kind: 'video',
           mime: videoRecorder.mimeType || 'video/webm', processing: true
         });
-        uploadRecording(blob, 'video', '#videoResult', function (res) {
+        /* the upgrade callback is named so a FAILED run can retry with
+         * the very same blob (the item keeps it) */
+        ph._upgrade = function attVideoDone(res) {
           ph.processing = false;
           if (!res) {
             ph.name = 'Video';
             ph.pending = ['the recording could not be processed (transcription failed)'];
+            ph._retryRec = function () {
+              attRecordingRetry(ph, 'video', '#videoResult', ph._upgrade);
+            };
           } else {
             $('#videoStatus').text('Recording finished and saved in two versions. It is in the attachment grid — play it enlarged above the grid, with the transcript bound to the player.');
             ph.name = res.original;
@@ -1074,10 +1139,12 @@ $(function(){
             ph.src = ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.original);
             if (blobUrl) { URL.revokeObjectURL(blobUrl); }
             ph.blob = null;
+            ph._retryRec = null;
           }
           renderAttGrid();
           if ($('#attDisplayArea').data('attId') === ph.id) { attDisplay(ph.id); }
-        });
+        };
+        uploadRecording(blob, 'video', '#videoResult', ph._upgrade);
         if (videoStream) { videoStream.getTracks().forEach(function (t) { t.stop(); }); videoStream = null; }
         document.getElementById('videoPreview').srcObject = null;
       };
@@ -1127,16 +1194,20 @@ $(function(){
         $('#desktopStopBtn').hide(); $('#desktopStartBtn').show();
         $('#desktopStatus').text('Recording finished. Whisper is transcribing in the original language and in English …');
         /* same as the video: placeholder joins the grid at once and is
-         * upgraded to the processed recording when the server is done */
+         * upgraded to the processed recording when the server is done;
+         * a FAILED run keeps the blob and gets a Retry button */
         var ph = attAdd({
           name: 'Desktop — being processed', blob: blob, kind: 'video',
           mime: desktopRecorder.mimeType || 'video/webm', processing: true
         });
-        uploadRecording(blob, 'video', '#desktopResult', function (res) {
+        ph._upgrade = function attDesktopDone(res) {
           ph.processing = false;
           if (!res) {
             ph.name = 'Desktop recording';
             ph.pending = ['the recording could not be processed (transcription failed)'];
+            ph._retryRec = function () {
+              attRecordingRetry(ph, 'video', '#desktopResult', ph._upgrade);
+            };
           } else {
             $('#desktopStatus').text('Recording finished and saved in two versions. It is in the attachment grid — play it enlarged above the grid, with the transcript bound to the player.');
             ph.name = 'Desktop: ' + (res.original || '').replace(/^[0-9-]+-[a-z]-[0-9a-f]{8}-/, '');
@@ -1152,10 +1223,12 @@ $(function(){
             ph.src = ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.original);
             if (blobUrl) { URL.revokeObjectURL(blobUrl); }
             ph.blob = null;
+            ph._retryRec = null;
           }
           renderAttGrid();
           if ($('#attDisplayArea').data('attId') === ph.id) { attDisplay(ph.id); }
-        });
+        };
+        uploadRecording(blob, 'video', '#desktopResult', ph._upgrade);
         desktopStopStream();
       };
       /* the browser's own "Stop sharing" bar ends the recording, too */
@@ -1462,6 +1535,11 @@ $(function(){
         }
         clearInterval(item._bgPoll); item._bgPoll = null;
         item.mediaBg = s.mediaBg || 'done';
+        if (item.mediaBg === 'failed') {
+          /* the player and the grid cell show a Retry button for this */
+          item.pending = (s.pending && s.pending.length)
+            ? s.pending : ['the background media processing failed'];
+        }
         if (s.shortened) {
           item.versions = item.versions || { original: item.src, shortened: null };
           item.versions.shortened = ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(s.shortened);
@@ -1790,6 +1868,9 @@ $(function(){
     } else if (item.pending && item.pending.length) {
       /* details come as a description overlay in the display area */
       $body.append($('<div class="attPendingNote" title="Click the attachment for details">⚠ info</div>'));
+      if (typeof item._retryRec === 'function' || item.mediaBg === 'failed') {
+        $body.append(attRetryBtn(item, '↻ Retry'));
+      }
     }
 
     if (item.cat) {
@@ -2878,8 +2959,15 @@ $(function(){
     /* while the media is still being processed (recording in flight or
      * upload processed in the background), show that the shortened
      * version is on its way — the player re-renders with it selected as
-     * soon as the server delivers both versions */
-    if (item.processing || item.mediaBg === 'pending' || item.mediaBg === 'running') {
+     * soon as the server delivers both versions. A FAILED processing
+     * shows a Retry button instead: a recording retries with its kept
+     * blob, an upload re-launches the server worker (mediaretry.php). */
+    if (item._retryRec || item.mediaBg === 'failed') {
+      $versionRow.append($('<span class="pVersionFailed"></span>')
+        .text('Processing failed — the ' + (isVideo ? 'video' : 'audio')
+          + ' is kept; run the pause cut, transcription and translation again:'));
+      $versionRow.append(attRetryBtn(item));
+    } else if (item.processing || item.mediaBg === 'pending' || item.mediaBg === 'running') {
       var prog = item.processing ? null : attProgInfo(item);
       $versionRow.append($('<span class="pVersionPending"></span>')
         .text('Shortened (no pauses) — '
@@ -2926,7 +3014,9 @@ $(function(){
     else { $box.append($media); }
     $box.append($seek,
       $('<div class="pRow pControls"></div>').append($play, $time, makeVolumeControl(media, item), $speedRow));
-    if (versions.shortened || item.processing || item.mediaBg === 'pending' || item.mediaBg === 'running') { $box.append($versionRow); }
+    if (versions.shortened || item.processing || item._retryRec
+        || item.mediaBg === 'pending' || item.mediaBg === 'running'
+        || item.mediaBg === 'failed') { $box.append($versionRow); }
     $wrap.append($box);
 
     /* transcript of the playing version, bound to the player — rebuilt

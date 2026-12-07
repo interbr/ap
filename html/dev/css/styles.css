@@ -319,6 +319,37 @@ label.error {
     padding: 2px 8px;
 }
 
+/* failed media processing: red note + Retry button (player and grid) */
+.player .pVersionFailed,
+.attMediaBox .pVersionFailed {
+    font-size: 11px;
+    color: #8a1f1f;
+    background: #fbe3e3;
+    border: 1px solid #eeb4b4;
+    border-radius: 8px;
+    padding: 2px 8px;
+}
+
+.attRetryBtn {
+    font-size: 12px;
+    font-weight: bold;
+    padding: 3px 12px;
+    border: 1px solid #b8860b;
+    border-radius: 12px;
+    background: #fff3c4;
+    color: #6b4a00;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.attRetryBtn:hover {
+    background: #ffe98a;
+}
+
+.attRetryBtn:active {
+    background: #f5d76e;
+}
+
 .attMiniVol {
     width: 88%;
     accent-color: #6dbf3e;

@@ -188,6 +188,11 @@ function qaGatherItems(string $safeID): array {
                     ? ['language' => (string)($meta['language'] ?? '?'), 'segments' => $meta['transcriptOriginal']]
                     : null,
                 'mediaBg' => $meta['mediaBg'] ?? null,
+                /* the pending notes ride along too — a failed background
+                 * processing ("the background media processing failed")
+                 * must survive the recall so the Retry button has its text */
+                'pending' => isset($meta['pending']) && is_array($meta['pending'])
+                    ? array_values(array_map('strval', $meta['pending'])) : [],
                 /* {percent, stage, startedAt} while the background worker
                  * runs — the frontend shows the bar on a recalled question
                  * before the first uploadstatus poll arrives */
