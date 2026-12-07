@@ -1946,15 +1946,20 @@ $(function(){
       });
     }
     refreshToggle();
+    function closePanel() { $panel.hide().detach(); }
     $toggle.on('click', function (e) {
       e.stopPropagation();
+      if ($panel.is(':visible')) { closePanel(); return false; }
       buildPanel();
-      $panel.toggle();
+      /* attach to <body>: the display area has overflow:hidden and would
+       * clip the panel — from the body it overlays the outer divs */
+      $panel.appendTo('body');
+      var off = $toggle.offset();
+      $panel.css({ top: off.top + $toggle.outerHeight() + 4 + 'px', left: off.left + 'px' }).show();
       return false;
     });
-    $(document).off('click.attDocLangs').on('click.attDocLangs', function () { $panel.hide(); });
+    $(document).off('click.attDocLangs').on('click.attDocLangs', closePanel);
     $row.append($toggle);
-    $row.append($panel);
     $area.append($row);
   }
 

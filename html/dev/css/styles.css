@@ -2008,7 +2008,6 @@ textarea {
 
 /* languages-in-document marks (write side) */
 .attDocLangsRow {
-    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -2040,15 +2039,15 @@ textarea {
     font-weight: bold;
 }
 
-.attDocLangsRow .attDocLangsPanel {
+/* the panel is attached to <body> when opened (the display area has
+ * overflow:hidden and would clip it) — positioned over the outer divs */
+.attDocLangsRow .attDocLangsPanel,
+.attDocLangsPanel {
     position: absolute;
-    top: 100%;
-    left: 0;
-    z-index: 30;
+    z-index: 9999;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 2px;
-    margin-top: 4px;
     padding: 6px;
     background: #fff;
     border: 1px solid #b9d4ee;
