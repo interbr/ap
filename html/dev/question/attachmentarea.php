@@ -37,6 +37,17 @@ $ATT_BASE = isset($ATT_BASE) ? (string)$ATT_BASE : '';
         <div class="mediaResult" id="videoResult"></div>
       </div>
 
+      <!-- Desktop: records the screen (whole screen, a window or a tab) -->
+      <div id="mediaDesktopPanel" class="mediaPanel" style="display:none">
+        <div class="mediaStatus" id="desktopStatus">Desktop: records your screen, a window or a browser tab (the browser lets you choose; tab audio is included when you allow it). After you stop, the recording goes straight into the attachment grid while whisper transcribes it on the server — saved in two versions: original and shortened without speech pauses.</div>
+        <div class="mediaButtons">
+          <button id="desktopStartBtn" type="button">Start recording</button>
+          <button id="desktopStopBtn" type="button" style="display:none">Stop recording</button>
+        </div>
+        <div class="mediaVideoBox"><video id="desktopPreview" autoplay muted playsinline></video></div>
+        <div class="mediaResult" id="desktopResult"></div>
+      </div>
+
       <!-- Attachment area: drop / paste / select, display-area, DIN A grid, color marks.
            Always visible; the template cell in the grid opens Audio, Video or the
            Create menu (Writer, Calc, Impress, Draw in Nextcloud/Collabora). -->
@@ -433,7 +444,7 @@ $(function(){
   /* ---------- Media panels, opened from the template cell in the grid ---------- */
 
   function showPanel(which) {
-    $('#mediaAudioPanel, #mediaVideoPanel').hide();
+    $('#mediaAudioPanel, #mediaVideoPanel, #mediaDesktopPanel').hide();
     if (which) {
       $('#' + which).slideDown(200);
       document.getElementById(which).scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -747,6 +758,84 @@ $(function(){
     return false;
   });
 
+  /* ---------- Desktop recording: screen / window / browser tab ----------
+   * The browser's share picker chooses WHAT is recorded; tab audio is
+   * included when the user allows it. The pipeline is the video one:
+   * placeholder in the grid right away, whisper transcribes on the server,
+   * saved in original + shortened versions. */
+  var desktopStream = null, desktopRecorder = null, desktopChunks = [];
+
+  function desktopStopStream() {
+    if (desktopStream) { desktopStream.getTracks().forEach(function (t) { t.stop(); }); desktopStream = null; }
+    document.getElementById('desktopPreview').srcObject = null;
+  }
+
+  $('#desktopStartBtn').on('click', function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || !window.MediaRecorder) {
+      $('#desktopStatus').text('Desktop recording is not supported by this browser.');
+      return false;
+    }
+    navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }).then(function (stream) {
+      desktopStream = stream;
+      document.getElementById('desktopPreview').srcObject = stream;
+      desktopChunks = [];
+      try { desktopRecorder = new MediaRecorder(stream); }
+      catch (e) { desktopRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' }); }
+      desktopRecorder.ondataavailable = function (e) { if (e.data && e.data.size) { desktopChunks.push(e.data); } };
+      desktopRecorder.onstop = function () {
+        var blob = new Blob(desktopChunks, { type: desktopRecorder.mimeType || 'video/webm' });
+        $('#desktopStopBtn').hide(); $('#desktopStartBtn').show();
+        $('#desktopStatus').text('Recording finished. Whisper is transcribing in the original language and in English …');
+        /* same as the video: placeholder joins the grid at once and is
+         * upgraded to the processed recording when the server is done */
+        var ph = attAdd({
+          name: 'Desktop — being processed', blob: blob, kind: 'video',
+          mime: desktopRecorder.mimeType || 'video/webm', processing: true
+        });
+        uploadRecording(blob, 'video', '#desktopResult', function (res) {
+          ph.processing = false;
+          if (!res) {
+            ph.name = 'Desktop recording';
+            ph.pending = ['the recording could not be processed (transcription failed)'];
+          } else {
+            $('#desktopStatus').text('Recording finished and saved in two versions. It is in the attachment grid — play it enlarged above the grid, with the transcript bound to the player.');
+            ph.name = 'Desktop: ' + (res.original || '').replace(/^[0-9-]+-[a-z]-[0-9a-f]{8}-/, '');
+            ph.versions = {
+              original: ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.original),
+              shortened: res.shortened ? ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.shortened) : null
+            };
+            ph.transcript = (res.segments && res.segments.length)
+              ? { language: res.language || '?', segments: res.segments } : null;
+            var blobUrl = ph.src;
+            ph.src = ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.original);
+            if (blobUrl) { URL.revokeObjectURL(blobUrl); }
+            ph.blob = null;
+          }
+          renderAttGrid();
+          if ($('#attDisplayArea').data('attId') === ph.id) { attDisplay(ph.id); }
+        });
+        desktopStopStream();
+      };
+      /* the browser's own "Stop sharing" bar ends the recording, too */
+      $(stream.getVideoTracks()[0]).on('ended', function () {
+        if (desktopRecorder && desktopRecorder.state !== 'inactive') { desktopRecorder.stop(); }
+      });
+      desktopRecorder.start();
+      $('#desktopStartBtn').hide(); $('#desktopStopBtn').show();
+      $('#desktopStatus').text('Recording your screen … use "Stop recording" here or the browser\'s "Stop sharing" bar when you are done.');
+    }).catch(function () {
+      $('#desktopStatus').text('Screen sharing was not started. Please choose a screen, window or tab and allow it.');
+    });
+    return false;
+  });
+
+  $('#desktopStopBtn').on('click', function () {
+    if (desktopRecorder && desktopRecorder.state !== 'inactive') { desktopRecorder.stop(); }
+    $('#desktopStopBtn').hide(); $('#desktopStartBtn').show();
+    $('#desktopStatus').text('Recording finished.');
+    return false;
+  });
+
   /* ---------- Attachment area: grid, display-area, color marks ----------
    * attItems/attNextId are declared with the question-state persistence
    * above (the draft revival runs before this point and fills them). */
@@ -1001,9 +1090,11 @@ $(function(){
     var $menu = $('<div class="attTemplateRow attAppMenu" style="display:none"></div>');
     var $audio = $('<button type="button" class="attTemplateBtn">Audio</button>');
     var $video = $('<button type="button" class="attTemplateBtn">Video</button>');
+    var $desktop = $('<button type="button" class="attTemplateBtn" title="Record the screen, a window or a browser tab">Desktop</button>');
     var $create = $('<button type="button" class="attTemplateBtn">Create</button>');
     $audio.on('click', function (e) { e.stopPropagation(); showPanel('mediaAudioPanel'); return false; });
     $video.on('click', function (e) { e.stopPropagation(); showPanel('mediaVideoPanel'); return false; });
+    $desktop.on('click', function (e) { e.stopPropagation(); showPanel('mediaDesktopPanel'); return false; });
     $create.on('click', function (e) {
       e.stopPropagation();
       $row.hide();
@@ -1029,7 +1120,7 @@ $(function(){
       return false;
     });
     $menu.append($close);
-    $row.append($audio, $video, $create);
+    $row.append($audio, $video, $desktop, $create);
     $cell.append($title, $row, $menu);
     return $cell;
   }
