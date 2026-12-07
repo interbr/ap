@@ -108,6 +108,23 @@ $(function(){
   var attNextId = 1;
 
 <?php if ($ATT_CTX === 'write'): ?>
+  /* write zone: mark every ajax request explicitly as the QUESTION zone —
+   * qa_session.php then never falls back to the answer session. Without
+   * this, a stale question session in a browser that also holds an answer
+   * tab's cookie (HDFEPPANSW) made mediasettings.php answer 400
+   * "No question ID" when a stamp was dropped. */
+  jQuery.ajaxPrefilter(function (options) {
+    if (!options.url || /^(https?:|data:)/.test(options.url)) { return; }
+    options.url += (options.url.indexOf('?') === -1 ? '?' : '&') + 'qa_zone=question';
+    /* the page's question id lets qa_session.php re-bind a stale session
+     * (garbage-collected while the tab stayed open) — only for questions
+     * still open, checked server-side against the sent marker */
+    if (typeof wqQid === 'string' && wqQid) {
+      options.url += '&qa_id=' + encodeURIComponent(wqQid);
+    }
+  });
+<?php endif; ?>
+<?php if ($ATT_CTX === 'write'): ?>
   /* ---------- Preview / Categorize ----------
    * Both button rows (above and below the attachment area) start with
    * ONLY "Preview". After the first preview the "Categorize Question"

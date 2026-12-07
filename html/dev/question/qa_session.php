@@ -21,8 +21,8 @@ declare(strict_types=1);
  */
 
 $qaZone = '';
-if (isset($_GET['qa_zone']) && $_GET['qa_zone'] === 'answer') {
-    $qaZone = 'answer';
+if (isset($_GET['qa_zone']) && in_array($_GET['qa_zone'], ['answer', 'question'], true)) {
+    $qaZone = (string)$_GET['qa_zone'];
 } elseif (($_SERVER['HTTP_X_HDFEPP_ZONE'] ?? '') === 'answer') {
     $qaZone = 'answer';
 }
@@ -35,8 +35,28 @@ if ($qaZone === 'answer') {
 
 session_start();
 
-if (empty($_SESSION['questionID']) && !empty($_COOKIE['HDFEPPANSW'])) {
+/* qa_zone=question: the write zone explicitly — never fall back to the
+ * answer session, even when the question session is empty (a stale
+ * question session with an HDFEPPANSW cookie present used to land the
+ * write-zone POSTs on the answer session → empty questionID → 400) */
+if ($qaZone !== 'question' && empty($_SESSION['questionID']) && !empty($_COOKIE['HDFEPPANSW'])) {
     session_write_close();
     session_name('HDFEPPANSW');
     session_start();
+}
+
+/* stale question session recovery: a long-open write tab's session may
+ * have been garbage-collected — its ajax then carried no questionID and
+ * mediasettings.php answered 400 "No question ID" on a symbol drop. The
+ * page sends its question id (qa_id); re-bind it when that question is
+ * still open (no sent marker) — exactly what openquestion.php does when
+ * the write flow starts. Never binds sent/verifying questions. */
+if ($qaZone === 'question' && empty($_SESSION['questionID']) && isset($_GET['qa_id'])) {
+    $qaId = preg_replace('/[^A-Za-z0-9_-]/', '', (string)$_GET['qa_id']);
+    if ($qaId !== '' && strlen($qaId) <= 64) {
+        if (!defined('QA_DATA_DIR')) { define('QA_DATA_DIR', '/var/www/data_hdfepp.io'); }
+        if (!is_file(QA_DATA_DIR . '/uploads/' . $qaId . '/questionissentin.txt')) {
+            $_SESSION['questionID'] = $qaId;
+        }
+    }
 }
