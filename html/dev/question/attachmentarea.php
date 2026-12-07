@@ -2206,16 +2206,19 @@ $(function(){
       $picBox.append($('<img class="attDisplayImage" alt="">').prop('src', item.src));
       $.each(item.stamps, function (i, st) {
         if ((st.page || 0) !== 0) { return; }
+        if (!attStampsVisible()) { return; }
         var $st = $('<div class="attStamp"></div>').text(st.glyph)
-          .css({ left: st.x + '%', top: st.y + '%', color: st.color })
-          .attr('title', 'Click to remove');
-        $st.on('click', function (e) {
-          e.stopPropagation();
-          item.stamps.splice(i, 1);
-          attSaveStamps(item);
-          attDisplay(item.id);
-          return false;
-        });
+          .css({ left: st.x + '%', top: st.y + '%', color: st.color });
+        if (ATT_CONTEXT === 'write') {
+          $st.attr('title', 'Click to remove');
+          $st.on('click', function (e) {
+            e.stopPropagation();
+            item.stamps.splice(i, 1);
+            attSaveStamps(item);
+            attDisplay(item.id);
+            return false;
+          });
+        }
         $picBox.append($st);
       });
       $area.append($picBox);
@@ -2402,10 +2405,25 @@ $(function(){
     }
 
     /* Toolbox below pictures and document pages: three arrows, three
-     * circles, three question-marks — drag them onto the picture */
+     * circles, three question-marks — drag them onto the picture.
+     * Answer zone: no drag toolbox — a button shows/hides the bearer's
+     * placed symbols instead. */
     if ((item.kind === 'image' && item.src) || (item.kind === 'document' && item.pages && item.pages.length)) {
-      buildAttToolbox($tb, item);
-      $tb.show();
+      if (ATT_CONTEXT === 'write') {
+        buildAttToolbox($tb, item);
+        $tb.show();
+      } else if (item.stamps && item.stamps.length) {
+        $tb.empty().append(
+          $('<button type="button" class="attTool attToolToggle"></button>')
+            .text((attStampsHidden ? 'Show' : 'Hide') + ' symbols (' + item.stamps.length + ')')
+            .attr('title', 'The question bearer placed annotation symbols on this attachment')
+            .on('click', function () {
+              attStampsHidden = !attStampsHidden;
+              attDisplay($('#attDisplayArea').data('attId'));
+              return false;
+            }));
+        $tb.show();
+      }
     }
 
     /* Annotation space below every attachment */
@@ -2499,16 +2517,19 @@ $(function(){
       /* stamps on this page */
       $.each(item.stamps, function (i, st) {
         if ((st.page || 0) !== state.page) { return; }
+        if (!attStampsVisible()) { return; }
         var $st = $('<div class="attStamp"></div>').text(st.glyph)
-          .css({ left: st.x + '%', top: st.y + '%', color: st.color })
-          .attr('title', 'Click to remove');
-        $st.on('click', function (e) {
-          e.stopPropagation();
-          item.stamps.splice(i, 1);
-          attSaveStamps(item);
-          attDisplay(item.id);
-          return false;
-        });
+          .css({ left: st.x + '%', top: st.y + '%', color: st.color });
+        if (ATT_CONTEXT === 'write') {
+          $st.attr('title', 'Click to remove');
+          $st.on('click', function (e) {
+            e.stopPropagation();
+            item.stamps.splice(i, 1);
+            attSaveStamps(item);
+            attDisplay(item.id);
+            return false;
+          });
+        }
         $box.append($st);
       });
 
@@ -2537,7 +2558,13 @@ $(function(){
   }
 
   /* Picture toolbox: stamps are dragged from below the picture onto it.
-   * A stamp lands in the chosen category color; click removes it. */
+   * A stamp lands in the chosen category color; click removes it.
+   * The answer zone never drags: attStampsHidden only toggles whether the
+   * bearer's placed symbols are shown. */
+  var attStampsHidden = false;
+  function attStampsVisible() {
+    return ATT_CONTEXT !== 'answer' || !attStampsHidden;
+  }
   var ATT_STAMPS = [
     { type: 'arrows', label: 'Three arrows', glyph: '➜' },
     { type: 'circles', label: 'Three circles', glyph: '◯' },
