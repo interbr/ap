@@ -1992,12 +1992,19 @@ textarea {
     font-weight: bold;
 }
 
-.attOcrLangRow select.attOcrSel {
+.attOcrLangRow .attOcrToggle {
     font-size: 12px;
-    padding: 3px 4px;
+    padding: 3px 10px;
     border: 1px solid #9dbcd9;
     border-radius: 4px;
-    max-width: 220px;
+    background: #fff;
+    color: #24435f;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 240px;
+    text-align: left;
 }
 
 .attOcrLangRow button {
@@ -2116,7 +2123,7 @@ textarea {
     }
 }
 
-.attDocLangsRow .attDocLangOpt {
+.attDocLangsPanel .attDocLangOpt {
     font-size: 12px;
     text-align: left;
     padding: 3px 8px;
@@ -2126,15 +2133,38 @@ textarea {
     color: #24435f;
     cursor: pointer;
     white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 6px;
 }
 
-.attDocLangsRow .attDocLangOpt:hover {
+.attDocLangsPanel .attDocLangOpt:hover {
     background: #eef4fb;
 }
 
-.attDocLangsRow .attDocLangOpt.marked {
+.attDocLangsPanel .attDocLangOpt.marked {
     background: #e8f1fb;
     font-weight: bold;
+}
+
+.attDocLangsPanel .attDocLangOpt.marked .attDocLangName::before {
+    content: '✓ ';
+}
+
+/* small country flag next to a language */
+.attFlag {
+    display: inline-block;
+    width: 20px;
+    height: 13px;
+    border-radius: 2px;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    vertical-align: middle;
+    flex: 0 0 auto;
+}
+
+.attDocLangName {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* languages-in-document read-only info (answer side) */

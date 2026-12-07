@@ -348,6 +348,14 @@ $(function(){
         }
       });
       if (got) { renderAttGrid(); }
+      /* the shown document's language field may have been built before
+       * the meta arrived (the top-up fetch is async) — rebuild it so
+       * flag + language name show up right away */
+      var curId = $('#attDisplayArea').data('attId');
+      if (got && curId !== null && curId !== undefined) {
+        var cur = attById(curId);
+        if (cur && (cur.kind === 'document' || cur.kind === 'pdf')) { attDisplay(curId); }
+      }
       attStartBgPollers();
     });
   }
@@ -1827,38 +1835,64 @@ $(function(){
       var m = /p=([^&]+)/.exec(it.src || '');
       return m ? decodeURIComponent(m[1]) : '';
     }
-    var $sel = $('<select class="attOcrSel" title="Original language of the document — changing it re-recognizes the text"></select>');
+    var $toggle = $('<button type="button" class="attOcrToggle" title="Original language of the document — changing it re-recognizes the text"></button>');
     var FALLBACK = { deu: 'German', eng: 'English', fra: 'French', spa: 'Spanish',
       ita: 'Italian', por: 'Portuguese', nld: 'Dutch', rus: 'Russian', pol: 'Polish' };
-    function fillSel(langs) {
-      $sel.empty();
-      $.each(langs, function (code, name) {
-        $sel.append($('<option></option>').val(code).text(name));
-      });
-      if (detectedCode && langs[detectedCode]) { $sel.val(detectedCode); }
-    }
-    if (item.ocrLanguages && !$.isEmptyObject(item.ocrLanguages)) {
-      fillSel(item.ocrLanguages);
-    } else {
-      fillSel(FALLBACK);
-      $.getJSON(ATT_BASE + 'reocr.php?mode=languages').done(function (d) {
-        if (!d || !d.ok || !d.languages) { return; }
-        var map = {};
-        $.each(d.languages, function (i, l) { map[l.code] = l.name + (l.installed ? '' : ' (downloaded on use)'); });
-        fillSel(map);
-      });
-    }
+    var langs = {};           /* code -> display name */
+    var current = detectedCode || null;
+    var $panel = $('<div class="attDocLangsPanel attOcrLangPanel"></div>').hide();
     var $status = $('<span class="attOcrStatus"></span>');
     if (item.ocrLangAsk && !item.ocrConfirmed && detectedName) {
       $status.text('detected: ' + detectedName);
     }
+    function cleanName(name) { return String(name).replace(' (downloaded on use)', ''); }
+    function refreshToggle() {
+      $toggle.empty();
+      if (current && langs[current]) {
+        var $f = attFlagImg(current);
+        if ($f) { $toggle.append($f); }
+        $toggle.append($('<span class="attDocLangName"></span>').text(cleanName(langs[current])));
+      } else if (detectedName) {
+        $toggle.append($('<span class="attDocLangName"></span>').text(detectedName));
+      } else {
+        $toggle.append($('<span class="attDocLangName"></span>').text('choose language …'));
+      }
+    }
+    function sortedCodes() {
+      return Object.keys(langs).sort(function (a, b) {
+        return cleanName(langs[a]).localeCompare(cleanName(langs[b]));
+      });
+    }
+    function buildPanel() {
+      $panel.empty();
+      $.each(sortedCodes(), function (i, code) {
+        var name = cleanName(langs[code]);
+        var $opt = $('<button type="button" class="attDocLangOpt"></button>')
+          .attr('data-code', code)
+          .toggleClass('marked', code === current);
+        var $flag = attFlagImg(code);
+        if ($flag) { $opt.append($flag); }
+        $opt.append($('<span class="attDocLangName"></span>').text(name));
+        $opt.on('click', function (e) {
+          e.stopPropagation();
+          chooseLang(code, name);
+          return false;
+        });
+        $panel.append($opt);
+      });
+    }
+    function fillLangs(map) {
+      langs = {};
+      $.each(map, function (code, name) { langs[code] = name; });
+      refreshToggle();
+      buildPanel();
+    }
     var busy = false;
-    $sel.on('change', function () {
-      var lang = $sel.val();
+    function chooseLang(lang, name) {
       if (!lang || busy) { return false; }
-      var name = $sel.find('option:selected').text().replace(' (downloaded on use)', '');
+      closePanel();
       busy = true;
-      $sel.prop('disabled', true);
+      $toggle.prop('disabled', true);
       $status.text('Recognizing text in ' + name + ' …');
       $.post(ATT_BASE + 'reocr.php', { stored: attStoredOf(item), language: lang })
         .done(function (res) {
@@ -1877,18 +1911,46 @@ $(function(){
             /* no result dialog: the overlay in the pages speaks for itself */
           } else {
             busy = false;
-            $sel.prop('disabled', false);
+            $toggle.prop('disabled', false);
             $status.text((res && res.error) || 'the text recognition failed — please try again');
           }
         })
         .fail(function () {
           busy = false;
-          $sel.prop('disabled', false);
+          $toggle.prop('disabled', false);
           $status.text('the text recognition failed (server error) — please try again');
         });
       return false;
+    }
+    function closePanel() {
+      $panel.hide().detach();
+      $(window).off('scroll.attOcrLang resize.attOcrLang');
+    }
+    var langsFetched = false;
+    $toggle.on('click', function (e) {
+      e.stopPropagation();
+      if (busy) { return false; }
+      if ($panel.is(':visible')) { closePanel(); return false; }
+      buildPanel();
+      attOpenLangPanel($toggle, $panel, 'attOcrLang', closePanel);
+      if (!langsFetched) {
+        langsFetched = true;
+        $.getJSON(ATT_BASE + 'reocr.php?mode=languages').done(function (d) {
+          if (!d || !d.ok || !d.languages) { return; }
+          var map = {};
+          $.each(d.languages, function (i, l) { map[l.code] = l.name + (l.installed ? '' : ' (downloaded on use)'); });
+          fillLangs(map);
+        });
+      }
+      return false;
     });
-    $row.append($sel);
+    $(document).off('click.attOcrLang').on('click.attOcrLang', closePanel);
+    if (item.ocrLanguages && !$.isEmptyObject(item.ocrLanguages)) {
+      fillLangs(item.ocrLanguages);
+    } else {
+      fillLangs(FALLBACK);
+    }
+    $row.append($toggle);
     $row.append($status);
     $area.append($row);
   }
@@ -1947,15 +2009,17 @@ $(function(){
         var code = pair[0], name = pair[1];
         var marked = item.docLangs.indexOf(code) !== -1;
         var $opt = $('<button type="button" class="attDocLangOpt"></button>')
-          .text((marked ? '✓ ' : '· ') + name)
-          .toggleClass('marked', marked);
+          .toggleClass('marked', marked)
+          .attr('data-code', code);
+        var $flag = attFlagImg(code);
+        if ($flag) { $opt.append($flag); }
+        $opt.append($('<span class="attDocLangName"></span>').text(name));
         $opt.on('click', function (e) {
           e.stopPropagation();
           var idx = item.docLangs.indexOf(code);
           if (idx === -1) { item.docLangs.push(code); } else { item.docLangs.splice(idx, 1); }
           refreshToggle();
-          $opt.text((item.docLangs.indexOf(code) !== -1 ? '✓ ' : '· ') + name)
-            .toggleClass('marked', item.docLangs.indexOf(code) !== -1);
+          $opt.toggleClass('marked', item.docLangs.indexOf(code) !== -1);
           refreshHead();
           $.post(ATT_BASE + 'doclangs.php', {
             stored: attStoredOf(item), langs: JSON.stringify(item.docLangs)
@@ -1963,7 +2027,7 @@ $(function(){
             /* offline: the marks stay in the draft, the sidecar catches up */
           });
           return false;
-        }).attr('data-code', code);
+        });
         $panel.append($opt);
       });
     }
@@ -1976,23 +2040,7 @@ $(function(){
       e.stopPropagation();
       if ($panel.is(':visible')) { closePanel(); return false; }
       buildPanel();
-      /* attach to <body>: the display area has overflow:hidden and would
-       * clip the panel — from the body it overlays the outer divs */
-      $panel.appendTo('body')
-        .css({ visibility: 'hidden', display: 'block' });
-      var off = $toggle.offset();
-      var pw = $panel.outerWidth(), ph = $panel.outerHeight();
-      var top = off.top + $toggle.outerHeight() + 4;
-      /* open upwards when there is not enough room below the toggle */
-      if (top + ph > $(window).scrollTop() + $(window).height() - 8) {
-        top = Math.max(8, off.top - ph - 4);
-      }
-      var left = Math.min(off.left, $(document).width() - pw - 8);
-      left = Math.max(8, left);
-      $panel.css({ top: top + 'px', left: left + 'px', visibility: 'visible' });
-      /* a scroll or resize would leave the panel misaligned — close it */
-      $(window).off('scroll.attDocLangs resize.attDocLangs')
-        .on('scroll.attDocLangs resize.attDocLangs', closePanel);
+      attOpenLangPanel($toggle, $panel, 'attDocLangs', closePanel);
       return false;
     });
     $(document).off('click.attDocLangs').on('click.attDocLangs', closePanel);
@@ -2017,6 +2065,36 @@ $(function(){
     ara: 'Arabic', heb: 'Hebrew', chi_sim: 'Chinese', jpn: 'Japanese',
     kor: 'Korean', hin: 'Hindi'
   };
+  var ATT_DOC_LANG_FLAGS = {
+    deu: 'de', eng: 'gb', fra: 'fr', spa: 'es', ita: 'it', por: 'pt',
+    nld: 'nl', rus: 'ru', pol: 'pl', ukr: 'ua', tur: 'tr', ces: 'cz',
+    swe: 'se', dan: 'dk', nor: 'no', fin: 'fi', ell: 'gr', hun: 'hu',
+    ron: 'ro', ara: 'sa', heb: 'il', chi_sim: 'cn', jpn: 'jp',
+    kor: 'kr', hin: 'in'
+  };
+  function attFlagImg(code) {
+    var cc = ATT_DOC_LANG_FLAGS[code];
+    if (!cc) { return null; }
+    return $('<img class="attFlag" alt="" src="' + ATT_BASE + 'flags/fl-' + cc + '.png">');
+  }
+  /* opens a language panel under its toggle button, attached to <body>
+   * (the display area has overflow:hidden and would clip it) — centered
+   * below the toggle, flipped upwards near the viewport bottom, clamped
+   * to the document; a scroll or resize closes it */
+  function attOpenLangPanel($toggle, $panel, ns, closeFn) {
+    $panel.appendTo('body').css({ visibility: 'hidden', display: 'block' });
+    var off = $toggle.offset();
+    var pw = $panel.outerWidth(), ph = $panel.outerHeight();
+    var top = off.top + $toggle.outerHeight() + 4;
+    if (top + ph > $(window).scrollTop() + $(window).height() - 8) {
+      top = Math.max(8, off.top - ph - 4);
+    }
+    var left = off.left + $toggle.outerWidth() / 2 - pw / 2;
+    left = Math.max(8, Math.min(left, $(document).width() - pw - 8));
+    $panel.css({ top: top + 'px', left: left + 'px', visibility: 'visible' });
+    $(window).off('scroll.' + ns + ' resize.' + ns)
+      .on('scroll.' + ns + ' resize.' + ns, closeFn);
+  }
 
   function attDisplay(id) {
     var item = attById(id);
