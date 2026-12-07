@@ -2651,11 +2651,34 @@ $(function(){
   /* the armed symbol of the click-click fallback */
   var attArmedStamp = null;
   var attJustDropped = 0;
+  /* brief pill above the display area — every refused placement says WHY,
+   * a silent no-op is indistinguishable from a broken gesture */
+  var attStampToastTimer = null;
+  function attStampToast(msg) {
+    var $t = $('#attStampToast');
+    if (!$t.length) { $t = $('<div id="attStampToast"></div>').appendTo('body'); }
+    $t.text(msg).addClass('attStampToastShow');
+    if (attStampToastTimer) { clearTimeout(attStampToastTimer); }
+    attStampToastTimer = setTimeout(function () {
+      $t.removeClass('attStampToastShow');
+    }, 2600);
+  }
   /* place a stamp at page-relative percent coordinates — shared by the
-   * drag drop and the click-click fallback; saves immediately */
+   * drag drop and the click-click fallback; saves immediately.
+   * Returns 'ok' or a refusal reason ('outside' | 'full' | 'nokey'). */
   function attPlaceStamp(stamp, item, x, y) {
-    if (x < 0 || x > 100 || y < 0 || y > 100) { return false; }
-    if (attStampCount(item, stamp.type) >= ATT_STAMP_MAX) { return false; }
+    if (x < 0 || x > 100 || y < 0 || y > 100) {
+      attStampToast('Drop the symbol onto the picture or page in the display area.');
+      return 'outside';
+    }
+    if (attStampCount(item, stamp.type) >= ATT_STAMP_MAX) {
+      attStampToast('All ' + ATT_STAMP_MAX + ' ' + stamp.label + ' are placed — click one on the picture to remove and reuse it.');
+      return 'full';
+    }
+    if (ATT_CONTEXT === 'write' && !attVolumeKey(item)) {
+      attStampToast('This attachment has no server file yet — the symbol cannot be saved.');
+      return 'nokey';
+    }
     item.stamps.push({
       type: stamp.type, glyph: stamp.glyph,
       x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10,
@@ -2685,6 +2708,7 @@ $(function(){
     /* the ghost sits centred on the pointer — exactly where the stamp lands;
      * position:fixed needs viewport coordinates (clientX/clientY) */
     $ghost.css({ left: 0, top: 0 });
+    var lastPos = null; /* pointercancel often carries no coordinates */
     function evPos(e) {
       /* pointer/mouse events carry the position directly; legacy touch
        * events on the drag listeners report it in touches */
@@ -2693,7 +2717,10 @@ $(function(){
     }
     function move(e) {
       var p = evPos(e);
-      if (typeof p.cx === 'number') { $ghost.css({ left: p.cx, top: p.cy }); }
+      if (typeof p.cx === 'number') {
+        $ghost.css({ left: p.cx, top: p.cy });
+        lastPos = p;
+      }
       if (e.cancelable) { e.preventDefault(); }
     }
     function detach() {
@@ -2713,12 +2740,18 @@ $(function(){
       detach();
       $ghost.remove();
       var p = evPos(e);
+      /* a cancelled pointer (scroll takeover, incoming call, …) carries no
+       * position — the ghost's last known spot is where the finger was */
+      if (typeof p.px !== 'number' && lastPos) { p = lastPos; }
       var $box = $('#attDisplayArea .attPicBox');
-      if (!$box.length) { return; }
+      if (!$box.length) {
+        attStampToast('Nothing to place the symbol on — open a picture or document first.');
+        return;
+      }
       var off = $box.offset();
       var x = (p.px - off.left) / $box.width() * 100;
       var y = (p.py - off.top) / $box.height() * 100;
-      if (attPlaceStamp(stamp, item, x, y)) {
+      if (attPlaceStamp(stamp, item, x, y) === 'ok') {
         attJustDropped = Date.now(); /* the following click must not arm */
       }
     }
