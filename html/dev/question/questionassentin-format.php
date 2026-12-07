@@ -141,6 +141,8 @@ if (is_dir($recDir)) {
             $groups[$m[1]][$m[2]] = $f;
         } elseif (preg_match('/^(.+)-whisper-(orig|en)\.json$/i', $f, $m)) {
             $groups[$m[1]]['whisper-' . strtolower($m[2])] = $f;
+        } elseif (preg_match('/^(.+)-whisper-full-(orig|en)\.json$/i', $f, $m)) {
+            $groups[$m[1]]['whisper-full-' . strtolower($m[2])] = $f;
         }
     }
     ksort($groups);
@@ -154,7 +156,7 @@ if (is_dir($recDir)) {
                 $rec[$role . 'File'] = $g[$role];
             }
         }
-        foreach (['whisper-orig', 'whisper-en'] as $role) {
+        foreach (['whisper-orig', 'whisper-en', 'whisper-full-orig', 'whisper-full-en'] as $role) {
             if (isset($g[$role])) {
                 $data = json_decode((string)file_get_contents($recDir . '/' . $g[$role]), true);
                 $rec[$role] = is_array($data) ? $data : null;
@@ -164,10 +166,9 @@ if (is_dir($recDir)) {
         /* pre-folded transcript, exactly the shape saverecording.php returns
          * and the frontend transcript area consumes:
          * { language, segments: [{from,to,text,textEn}] } */
-        $transcript = null;
-        if (is_array($rec['whisper-orig'] ?? null)) {
+        $foldFrom = function (array $origData, ?array $enData) {
             $origSegs = [];
-            foreach (($rec['whisper-orig']['transcription'] ?? []) as $seg) {
+            foreach (($origData['transcription'] ?? []) as $seg) {
                 $origSegs[] = [
                     'from' => (int)($seg['offsets']['from'] ?? 0),
                     'to' => (int)($seg['offsets']['to'] ?? 0),
@@ -175,10 +176,10 @@ if (is_dir($recDir)) {
                 ];
             }
             $enTexts = null;
-            if (is_array($rec['whisper-en'] ?? null)) {
+            if (is_array($enData)) {
                 /* whisper-en was written with -ojf: a flat token stream */
                 $enTokens = [];
-                foreach (($rec['whisper-en']['transcription'] ?? []) as $seg) {
+                foreach (($enData['transcription'] ?? []) as $seg) {
                     foreach (($seg['tokens'] ?? []) as $tok) {
                         $tokText = (string)($tok['text'] ?? '');
                         if ($tokText === '' || $tokText[0] === '[') { continue; }
@@ -201,7 +202,7 @@ if (is_dir($recDir)) {
                     $enTexts[max(0, count($origSegs) - 1)] .= $enTokens[$ti]['text'];
                     $ti++;
                 }
-            } elseif (strtolower((string)($rec['whisper-orig']['result']['language'] ?? '')) === 'en') {
+            } elseif (strtolower((string)($origData['result']['language'] ?? '')) === 'en') {
                 $enTexts = array_map(static fn(array $s): string => $s['text'], $origSegs);
             }
             $segments = [];
@@ -213,12 +214,22 @@ if (is_dir($recDir)) {
                     'textEn' => ($enTexts !== null && isset($enTexts[$i])) ? trim($enTexts[$i]) : '',
                 ];
             }
-            $transcript = [
-                'language' => $rec['whisper-orig']['result']['language'] ?? null,
+            return [
+                'language' => $origData['result']['language'] ?? null,
                 'segments' => $segments,
             ];
+        };
+        $transcript = null;
+        if (is_array($rec['whisper-orig'] ?? null)) {
+            $transcript = $foldFrom($rec['whisper-orig'], $rec['whisper-en'] ?? null);
+        }
+        $transcriptOriginal = null;
+        if (is_array($rec['whisper-full-orig'] ?? null)) {
+            /* the original recording's own transcript (original timeline) */
+            $transcriptOriginal = $foldFrom($rec['whisper-full-orig'], $rec['whisper-full-en'] ?? null);
         }
         $rec['transcript'] = $transcript;
+        $rec['transcriptOriginal'] = $transcriptOriginal;
         $recordings[] = $rec;
     }
 }

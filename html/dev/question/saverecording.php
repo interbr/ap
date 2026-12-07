@@ -187,101 +187,151 @@ if (!$makeShortened) {
 }
 
 /*
- * Whisper: the shortened version (clean, without pauses) is transcribed in
- * the detected original language and, when it is not English already,
- * translated to English in a second run. Segments stay aligned by index.
+ * Whisper transcription — each version gets its OWN transcript, so the
+ * portions follow the timecode of the media actually playing:
+ *   - the original recording  -> whisper-full-orig / whisper-full-en
+ *                                (the original timeline)
+ *   - the shortened recording -> whisper-orig / whisper-en (the shortened
+ *                                timeline; the shape the frontend already
+ *                                consumes for its default "Shortened"
+ *                                version, so nothing old breaks)
+ * Without a shortened version there is only one timeline: a single run is
+ * written under the plain names and serves both versions.
+ * Both runs produce the original language and, when it is not English
+ * already, the English translation; segments stay aligned by index.
  */
-$language = null;
-$segments = null;
-$transcribeFrom = $shortenedPath ?? $originalPath;
-$wavPath = $dir . '/' . $base . '-16k.wav';
-$convCmd = [FFMPEG_BIN, '-y', '-i', $transcribeFrom, '-ar', '16000', '-ac', '1', '-vn', $wavPath];
-exec(implode(' ', array_map('escapeshellarg', $convCmd)) . ' 2>&1', $convOut, $convCode);
+function saverecConvWav(string $from, string $to): bool {
+    $cmd = [FFMPEG_BIN, '-y', '-i', $from, '-ar', '16000', '-ac', '1', '-vn', $to];
+    exec(implode(' ', array_map('escapeshellarg', $cmd)) . ' 2>&1', $out, $code);
+    return $code === 0 && is_file($to);
+}
 
-if ($convCode === 0 && is_file($wavPath)) {
-    $origPrefix = $dir . '/' . $base . '-whisper-orig';
+/** One whisper pass (original language + English translation) over a wav.
+ * Returns [language, segments] — segments folded into
+ * {from,to,text,textEn} in the wav's own timeline, or [null, null]. */
+function saverecTranscribe(string $wavPath, string $origPrefix, string $enPrefix, ?string &$warn): array
+{
     $cmdT = [WHISPER_BIN, '-m', WHISPER_MODEL, '-f', $wavPath, '-l', 'auto', '-np', '-oj', '-of', $origPrefix];
     exec(implode(' ', array_map('escapeshellarg', $cmdT)) . ' 2>&1', $wOut, $wCode);
-
     $origJson = $origPrefix . '.json';
-    if ($wCode === 0 && is_file($origJson)) {
-        $origData = json_decode((string)file_get_contents($origJson), true);
-        $language = isset($origData['result']['language']) ? (string)$origData['result']['language'] : null;
-        $origSegs = [];
-        foreach (($origData['transcription'] ?? []) as $seg) {
-            $origSegs[] = [
-                'from' => (int)($seg['offsets']['from'] ?? 0),
-                'to' => (int)($seg['offsets']['to'] ?? 0),
-                'text' => trim((string)($seg['text'] ?? '')),
-            ];
-        }
+    if ($wCode !== 0 || !is_file($origJson)) {
+        error_log('saverecording: whisper failed (' . $wCode . '): ' . implode(' | ', array_slice($wOut, -3)));
+        $warn = 'the whisper transcript could not be created';
+        return [null, null];
+    }
+    $origData = json_decode((string)file_get_contents($origJson), true);
+    $language = isset($origData['result']['language']) ? (string)$origData['result']['language'] : null;
+    $origSegs = [];
+    foreach (($origData['transcription'] ?? []) as $seg) {
+        $origSegs[] = [
+            'from' => (int)($seg['offsets']['from'] ?? 0),
+            'to' => (int)($seg['offsets']['to'] ?? 0),
+            'text' => trim((string)($seg['text'] ?? '')),
+        ];
+    }
 
-        /* English translation; skipped when the recording is English anyway.
-         * The full JSON (-ojf) carries a token stream with per-token
-         * millisecond offsets, so the English words can be placed under the
-         * exact time windows of the original-language segments. */
-        $enTexts = null;
-        if ($language === 'en') {
-            $enTexts = array_map(static fn(array $s): string => $s['text'], $origSegs);
-        } else {
-            $enPrefix = $dir . '/' . $base . '-whisper-en';
-            $cmdE = [WHISPER_BIN, '-m', WHISPER_MODEL, '-f', $wavPath, '-l', 'auto', '-tr', '-np', '-ojf', '-of', $enPrefix];
-            exec(implode(' ', array_map('escapeshellarg', $cmdE)) . ' 2>&1', $eOut, $eCode);
-            $enJson = $enPrefix . '.json';
-            if ($eCode === 0 && is_file($enJson)) {
-                $enData = json_decode((string)file_get_contents($enJson), true);
-                /* Flat, time-ordered token stream without special markers. */
-                $enTokens = [];
-                foreach (($enData['transcription'] ?? []) as $seg) {
-                    foreach (($seg['tokens'] ?? []) as $tok) {
-                        $tokText = (string)($tok['text'] ?? '');
-                        if ($tokText === '' || $tokText[0] === '[') {
-                            continue; /* [_BEG_], timestamp and other special tokens */
-                        }
-                        $enTokens[] = [
-                            'from' => (int)($tok['offsets']['from'] ?? 0),
-                            'text' => $tokText,
-                        ];
+    /* English translation; skipped when the recording is English anyway.
+     * The full JSON (-ojf) carries a token stream with per-token
+     * millisecond offsets, so the English words can be placed under the
+     * exact time windows of the original-language segments. */
+    $enTexts = null;
+    if ($language === 'en') {
+        $enTexts = array_map(static fn(array $s): string => $s['text'], $origSegs);
+    } else {
+        $cmdE = [WHISPER_BIN, '-m', WHISPER_MODEL, '-f', $wavPath, '-l', 'auto', '-tr', '-np', '-ojf', '-of', $enPrefix];
+        exec(implode(' ', array_map('escapeshellarg', $cmdE)) . ' 2>&1', $eOut, $eCode);
+        $enJson = $enPrefix . '.json';
+        if ($eCode === 0 && is_file($enJson)) {
+            $enData = json_decode((string)file_get_contents($enJson), true);
+            /* Flat, time-ordered token stream without special markers. */
+            $enTokens = [];
+            foreach (($enData['transcription'] ?? []) as $seg) {
+                foreach (($seg['tokens'] ?? []) as $tok) {
+                    $tokText = (string)($tok['text'] ?? '');
+                    if ($tokText === '' || $tokText[0] === '[') {
+                        continue; /* [_BEG_], timestamp and other special tokens */
                     }
+                    $enTokens[] = [
+                        'from' => (int)($tok['offsets']['from'] ?? 0),
+                        'text' => $tokText,
+                    ];
                 }
-                /* Walk the tokens through the original segments' windows. */
-                $enTexts = array_fill(0, count($origSegs), '');
-                $tokenCount = count($enTokens);
-                $ti = 0;
-                foreach ($origSegs as $i => $seg) {
-                    while ($ti < $tokenCount && $enTokens[$ti]['from'] < $seg['to']) {
-                        $enTexts[$i] .= $enTokens[$ti]['text'];
-                        $ti++;
-                    }
-                }
-                while ($ti < $tokenCount) { /* trailing tokens belong to the last portion */
-                    $enTexts[count($origSegs) - 1] .= $enTokens[$ti]['text'];
+            }
+            /* Walk the tokens through the original segments' windows. */
+            $enTexts = array_fill(0, count($origSegs), '');
+            $tokenCount = count($enTokens);
+            $ti = 0;
+            foreach ($origSegs as $i => $seg) {
+                while ($ti < $tokenCount && $enTokens[$ti]['from'] < $seg['to']) {
+                    $enTexts[$i] .= $enTokens[$ti]['text'];
                     $ti++;
                 }
             }
+            while ($ti < $tokenCount) { /* trailing tokens belong to the last portion */
+                $enTexts[count($origSegs) - 1] .= $enTokens[$ti]['text'];
+                $ti++;
+            }
         }
-
-        /* Fold both languages into one aligned list of portions. */
-        $segments = [];
-        foreach ($origSegs as $i => $seg) {
-            $segments[] = [
-                'from' => $seg['from'],
-                'to' => $seg['to'],
-                'text' => $seg['text'],
-                'textEn' => ($enTexts !== null && isset($enTexts[$i])) ? trim($enTexts[$i]) : '',
-            ];
-        }
-        if ($segments === []) {
-            $segments = [];
-        }
-    } else {
-        error_log('saverecording: whisper failed (' . $wCode . '): ' . implode(' | ', array_slice($wOut, -3)));
-        $warning = ($warning ? $warning . '; ' : '') . 'the whisper transcript could not be created';
     }
-    unlink($wavPath);
+
+    /* Fold both languages into one aligned list of portions. */
+    $segments = [];
+    foreach ($origSegs as $i => $seg) {
+        $segments[] = [
+            'from' => $seg['from'],
+            'to' => $seg['to'],
+            'text' => $seg['text'],
+            'textEn' => ($enTexts !== null && isset($enTexts[$i])) ? trim($enTexts[$i]) : '',
+        ];
+    }
+    return [$language, $segments];
+}
+
+$language = null;
+$segments = null;          /* shortened timeline — the default player version */
+$segmentsOriginal = null;  /* original timeline — its own whisper run */
+$whisperWarn = null;
+
+if ($shortenedPath !== null) {
+    /* A) the original recording, in its own timeline */
+    $wavOrig = $dir . '/' . $base . '-16k-orig.wav';
+    if (saverecConvWav($originalPath, $wavOrig)) {
+        [$language, $segmentsOriginal] = saverecTranscribe(
+            $wavOrig, $dir . '/' . $base . '-whisper-full-orig', $dir . '/' . $base . '-whisper-full-en', $whisperWarn
+        );
+        @unlink($wavOrig);
+    } else {
+        error_log('saverecording: wav conversion (original) failed');
+        $whisperWarn = 'the recording could not be prepared for whisper';
+    }
+    /* B) the shortened recording, in the shortened timeline */
+    $wavShort = $dir . '/' . $base . '-16k.wav';
+    if (saverecConvWav($shortenedPath, $wavShort)) {
+        [$langShort, $segments] = saverecTranscribe(
+            $wavShort, $dir . '/' . $base . '-whisper-orig', $dir . '/' . $base . '-whisper-en', $wShortWarn
+        );
+        if ($langShort !== null) { $language = $langShort; }
+        if ($wShortWarn !== null) { $whisperWarn = $whisperWarn ? $whisperWarn . '; shortened: ' . $wShortWarn : $wShortWarn; }
+        @unlink($wavShort);
+    } else {
+        error_log('saverecording: wav conversion (shortened) failed');
+        $whisperWarn = ($whisperWarn ? $whisperWarn . '; ' : '') . 'the shortened version could not be prepared for whisper';
+    }
 } else {
-    error_log('saverecording: wav conversion failed (' . $convCode . '): ' . implode(' | ', array_slice($convOut, -3)));
-    $warning = ($warning ? $warning . '; ' : '') . 'the recording could not be prepared for whisper';
+    /* one timeline only — the original run serves both versions */
+    $wavPath = $dir . '/' . $base . '-16k.wav';
+    if (saverecConvWav($originalPath, $wavPath)) {
+        [$language, $segments] = saverecTranscribe(
+            $wavPath, $dir . '/' . $base . '-whisper-orig', $dir . '/' . $base . '-whisper-en', $whisperWarn
+        );
+        @unlink($wavPath);
+    } else {
+        error_log('saverecording: wav conversion failed');
+        $whisperWarn = 'the recording could not be prepared for whisper';
+    }
+}
+if ($whisperWarn !== null) {
+    $warning = ($warning ? $warning . '; ' : '') . $whisperWarn;
 }
 
 respond(200, [
@@ -290,6 +340,7 @@ respond(200, [
     'shortened' => $shortenedPath !== null ? basename($shortenedPath) : null,
     'language' => $language,
     'segments' => $segments,
+    'segmentsOriginal' => $segmentsOriginal,
     'pauses' => array_map(static fn(array $p): array => [
         'start' => round($p['start'], 2),
         'end' => round($p['end'], 2),

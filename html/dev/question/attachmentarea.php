@@ -110,7 +110,7 @@ $(function(){
 <?php if ($ATT_CTX === 'write'): ?>
   /* ---------- Preview (unchanged behaviour) ---------- */
   /* ---------- Preview (unchanged behaviour) ---------- */
-  $('#clickPreviewquestion').on('click', function(){
+  $('#clickPreviewquestion, #clickPreviewquestionBelow').on('click', function(){
     var question = $("textarea#content").val();
     $.ajax({
       type: "POST",
@@ -121,6 +121,23 @@ $(function(){
         $('#writeQuestionIDInfo').slideUp(1000);
         /* the question text is on the server now — the browser keeps the
          * full state (text + attachments) until the question is sent */
+        if (typeof wqDraftKeep === 'function') { wqDraftKeep(); }
+      }
+    });
+    return false;
+  });
+
+  /* Categorize above the form: saves the text like Preview does, opens the
+   * preview and lets it auto-expand the category form (categorize=1) */
+  $('#clickCategorizeAbove').on('click', function(){
+    var question = $("textarea#content").val();
+    $.ajax({
+      type: "POST",
+      url: "<?php echo $ATT_BASE; ?>savequestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>",
+      data: { question: question },
+      complete: function () {
+        $('#previewQuestion').load('previewquestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>&categorize=1').hide().fadeIn(1000);
+        $('#writeQuestionIDInfo').slideUp(1000);
         if (typeof wqDraftKeep === 'function') { wqDraftKeep(); }
       }
     });
@@ -157,6 +174,7 @@ $(function(){
       pending: it.pending || [], nextcloud: it.nextcloud || null,
       note: it.note || '', stamps: it.stamps || [],
       transcript: it.transcript || null, versions: it.versions || null,
+      transcriptOriginal: it.transcriptOriginal || null,
       superfile: it.superfile === true, officeToken: it.officeToken || null,
       cat: it.cat || null, text: it.text || null,
       dupNo: it.dupNo || null
@@ -187,6 +205,9 @@ $(function(){
         }
         if (level >= 2) {
           $.each(snap.items, function (i, s) {
+            /* the original-timeline transcript is refilled from the server
+             * first — it is the bigger one on long recordings */
+            if (s.transcriptOriginal) { s.transcriptOriginal = null; s.transcriptOriginalWasStripped = true; }
             if (s.transcript) { s.transcript = null; s.transcriptWereStripped = true; }
           });
           snap.degradedTranscripts = true;
@@ -209,7 +230,8 @@ $(function(){
     var needPages = false, needTranscripts = false;
     $.each(attItems, function (i, it) {
       if ((it.kind === 'document' || it.kind === 'pdf') && !it.pages) { needPages = true; }
-      if ((it.kind === 'audio' || it.kind === 'video') && !it.transcript) { needTranscripts = true; }
+      if ((it.kind === 'audio' || it.kind === 'video')
+          && (!it.transcript || !it.transcriptOriginal)) { needTranscripts = true; }
     });
     if (!needPages && !needTranscripts) { return; }
     $.getJSON(ATT_BASE + 'questionassentin-format.php?mode=json').done(function (d) {
@@ -231,6 +253,11 @@ $(function(){
         if (r && needTranscripts && (it.kind === 'audio' || it.kind === 'video')
             && !it.transcript && r.transcript) {
           it.transcript = r.transcript;
+          got++;
+        }
+        if (r && needTranscripts && (it.kind === 'audio' || it.kind === 'video')
+            && !it.transcriptOriginal && r.transcriptOriginal) {
+          it.transcriptOriginal = r.transcriptOriginal;
           got++;
         }
       });
@@ -296,7 +323,8 @@ $(function(){
       name: s.name, mime: s.mime, kind: s.kind, src: s.src,
       pages: s.pages, thumb: s.thumb, pending: s.pending,
       nextcloud: s.nextcloud, note: s.note, stamps: s.stamps,
-      transcript: s.transcript, versions: s.versions
+      transcript: s.transcript, versions: s.versions,
+      transcriptOriginal: s.transcriptOriginal || null
     });
     item.size = s.size || null;
     item.superfile = s.superfile === true;
@@ -458,6 +486,7 @@ $(function(){
           pages: s.pages || null, nextcloud: s.nextcloud || null,
           pending: s.pending || [],
           transcript: s.transcript || null,
+          transcriptOriginal: s.transcriptOriginal || null,
           versions: s.versions ? {
             original: attPrefix(s.versions.original),
             shortened: attPrefix(s.versions.shortened)
@@ -841,7 +870,9 @@ $(function(){
               shortened: res.shortened ? ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.shortened) : null
             },
             transcript: (res.segments && res.segments.length)
-              ? { language: res.language || '?', segments: res.segments } : null
+              ? { language: res.language || '?', segments: res.segments } : null,
+            transcriptOriginal: (res.segmentsOriginal && res.segmentsOriginal.length)
+              ? { language: res.language || '?', segments: res.segmentsOriginal } : null
           });
         });
         if (audioStream) { audioStream.getTracks().forEach(function (t) { t.stop(); }); audioStream = null; }
@@ -904,6 +935,8 @@ $(function(){
             };
             ph.transcript = (res.segments && res.segments.length)
               ? { language: res.language || '?', segments: res.segments } : null;
+            ph.transcriptOriginal = (res.segmentsOriginal && res.segmentsOriginal.length)
+              ? { language: res.language || '?', segments: res.segmentsOriginal } : null;
             var blobUrl = ph.src;
             ph.src = ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.original);
             if (blobUrl) { URL.revokeObjectURL(blobUrl); }
@@ -980,6 +1013,8 @@ $(function(){
             };
             ph.transcript = (res.segments && res.segments.length)
               ? { language: res.language || '?', segments: res.segments } : null;
+            ph.transcriptOriginal = (res.segmentsOriginal && res.segmentsOriginal.length)
+              ? { language: res.language || '?', segments: res.segmentsOriginal } : null;
             var blobUrl = ph.src;
             ph.src = ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.original);
             if (blobUrl) { URL.revokeObjectURL(blobUrl); }
@@ -1149,6 +1184,7 @@ $(function(){
       note: opts.note || '',      /* annotation space */
       stamps: opts.stamps || [],  /* picture toolbox stamps */
       transcript: opts.transcript || null, /* { language, segments: [{from,to,text,textEn}] } */
+      transcriptOriginal: opts.transcriptOriginal || null, /* own timeline of the ORIGINAL recording */
       versions: opts.versions || null,     /* { original, shortened } media URLs */
       processing: !!opts.processing
     };
@@ -2092,6 +2128,29 @@ $(function(){
     }
     var current = versions.shortened ? 'shortened' : 'original';
 
+    /* The transcript that follows the timecode of the version actually
+     * playing: `transcript` was made from the shortened recording (the
+     * default), `transcriptOriginal` is the original's own whisper run.
+     * Old recordings without an own original-timeline run fall back to the
+     * one transcript they have. */
+    function attTranscriptFor(version) {
+      if (version === 'original' && item.transcriptOriginal
+          && item.transcriptOriginal.segments && item.transcriptOriginal.segments.length) {
+        return item.transcriptOriginal;
+      }
+      if (item.transcript && item.transcript.segments && item.transcript.segments.length) {
+        return item.transcript;
+      }
+      return item.transcriptOriginal || null;
+    }
+    var $trWrap = $('<div class="attTranscriptWrap"></div>');
+    function renderTranscript() {
+      $(media).off('.attt'); /* the old box's follow-handler goes with it */
+      $trWrap.empty();
+      var tr = attTranscriptFor(current);
+      if (tr) { $trWrap.append(buildAttTranscript(item, media, tr)); }
+    }
+
     var isVideo = item.kind === 'video';
     var $media = isVideo
       ? $('<video class="attMediaEl attMediaVideo" playsinline preload="metadata"></video>')
@@ -2122,6 +2181,8 @@ $(function(){
         if (wasPlaying) { media.play(); }
         $versionRow.find('.pVersion').removeClass('pActive');
         $b.addClass('pActive');
+        /* the transcript switches to the new version's own timeline */
+        renderTranscript();
         return false;
       });
       $versionRow.append($b);
@@ -2177,10 +2238,10 @@ $(function(){
     if (versions.shortened || item.processing) { $box.append($versionRow); }
     $wrap.append($box);
 
-    /* transcript of this file, bound to the player */
-    if (item.transcript && item.transcript.segments && item.transcript.segments.length) {
-      $wrap.append(buildAttTranscript(item, media));
-    }
+    /* transcript of the playing version, bound to the player — rebuilt
+     * when the version switches (each version has its own timeline) */
+    renderTranscript();
+    $wrap.append($trWrap);
     if (isVideo) { $media.prop('src', versions[current]); }
     else { media.src = versions[current]; }
     return $wrap;
@@ -2188,9 +2249,10 @@ $(function(){
 
   /* One transcript area for the current file — recorded just now or chosen
    * from the grid: portions in the original language and in English, each
-   * clickable to jump to that moment in the player. */
-  function buildAttTranscript(item, media) {
-    var tr = item.transcript;
+   * clickable to jump to that moment in the player. $tr is the transcript
+   * of the version currently playing. */
+  function buildAttTranscript(item, media, tr) {
+    tr = tr || item.transcript;
     var $box = $('<div class="attTranscript"></div>');
     var showEnglish = false;
     var lang = tr.language || '?';

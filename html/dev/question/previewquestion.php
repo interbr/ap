@@ -34,6 +34,7 @@ try {
     <div id="questionAssentinReader"><i>Loading the question-complex reader…</i></div>
   </div>
 </div>
+<?php $autoCategorize = (($_GET['categorize'] ?? '') === '1'); ?>
 <script type="text/javascript">
 $(function(){
   /* the question-complex reader, served by questionassentin-format.php
@@ -55,12 +56,18 @@ $(function(){
     });
     return false;
   });
-  $('#clickCategorizeQuestion').on('click', function(){
+  function openCategorize() {
     $('#categorizeQuestionDiv').load('categorizequestion.php?id=<?php echo rawurlencode($_GET['id'] ?? '') ?>').hide().fadeIn(1000);
     $('#writeQuestionTextarea').slideUp(1000);
     $('#previewQuestionInfo').slideDown(1000);
     $('#buttonCategorizeQuestion').slideUp(1000);
     return false;
-  });
+  }
+  $('#clickCategorizeQuestion').on('click', openCategorize);
+  <?php if ($autoCategorize): ?>
+  /* reached with &categorize=1 (the Categorize button above the form):
+   * the category form opens right away */
+  openCategorize();
+  <?php endif; ?>
 });
 </script>

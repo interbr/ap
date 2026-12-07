@@ -58,11 +58,13 @@ function qaWriteMediaExtras(string $safeID, array $extras): bool {
     ) !== false;
 }
 
-/** Fold whisper-orig (+ whisper-en token stream) into the segment shape
- * the transcript area consumes: {language, segments:[{from,to,text,textEn}]} */
-function qaFoldTranscript(array $g, string $recDir): ?array {
-    if (!isset($g['whisper-orig'])) { return null; }
-    $origData = json_decode((string)file_get_contents($recDir . '/' . $g['whisper-orig']), true);
+/** Fold a whisper-orig (+ whisper-en token stream) pair into the segment
+ * shape the transcript area consumes: {language, segments:[{from,to,text,textEn}]}.
+ * $origKey/$enKey select the timeline: the plain names are the SHORTENED
+ * recording's transcript, whisper-full-* the ORIGINAL recording's own one. */
+function qaFoldTranscript(array $g, string $recDir, string $origKey = 'whisper-orig', string $enKey = 'whisper-en'): ?array {
+    if (!isset($g[$origKey])) { return null; }
+    $origData = json_decode((string)file_get_contents($recDir . '/' . $g[$origKey]), true);
     if (!is_array($origData)) { return null; }
     $origSegs = [];
     foreach (($origData['transcription'] ?? []) as $seg) {
@@ -73,9 +75,9 @@ function qaFoldTranscript(array $g, string $recDir): ?array {
         ];
     }
     $enTexts = null;
-    if (isset($g['whisper-en'])) {
+    if (isset($g[$enKey])) {
         /* whisper-en was written with -ojf: a flat token stream */
-        $enData = json_decode((string)file_get_contents($recDir . '/' . $g['whisper-en']), true);
+        $enData = json_decode((string)file_get_contents($recDir . '/' . $g[$enKey]), true);
         $enTokens = [];
         foreach ((is_array($enData) ? ($enData['transcription'] ?? []) : []) as $seg) {
             foreach (($seg['tokens'] ?? []) as $tok) {
@@ -200,6 +202,8 @@ function qaGatherItems(string $safeID): array {
                 $groups[$m[1]][$m[2]] = $f;
             } elseif (preg_match('/^(.+)-whisper-(orig|en)\.json$/i', $f, $m)) {
                 $groups[$m[1]]['whisper-' . strtolower($m[2])] = $f;
+            } elseif (preg_match('/^(.+)-whisper-full-(orig|en)\.json$/i', $f, $m)) {
+                $groups[$m[1]]['whisper-full-' . strtolower($m[2])] = $f;
             }
         }
         ksort($groups);
@@ -216,6 +220,10 @@ function qaGatherItems(string $safeID): array {
                     'shortened' => isset($g['shortened']) ? 'getrecording.php?f=' . rawurlencode($g['shortened']) : null,
                 ],
                 'transcript' => qaFoldTranscript($g, $recDir),
+                /* the original recording's own transcript (original
+                 * timeline); null when the recording has no shortened
+                 * version (one timeline) or the run has not happened yet */
+                'transcriptOriginal' => qaFoldTranscript($g, $recDir, 'whisper-full-orig', 'whisper-full-en'),
             ];
         }
     }
