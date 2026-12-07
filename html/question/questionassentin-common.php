@@ -126,12 +126,15 @@ function qaFoldTranscript(array $g, string $recDir): ?array {
 function qaGatherItems(string $safeID): array {
     $items = [];
 
-    /* ---------- attachments ---------- */
+    /* ---------- attachments ----------
+     * Only the TOP level is scanned: a trash/ subdirectory (moved-to-trash
+     * items, attachmentdelete.php) is never part of the assentin format. */
     $attDir = QA_DATA_DIR . '/uploads/' . $safeID;
     if (is_dir($attDir)) {
         $files = glob($attDir . '/*.json') ?: [];
         sort($files);
         foreach ($files as $metaFile) {
+            if (basename($metaFile) === 'mediaextras.json') { continue; }
             $meta = json_decode((string)file_get_contents($metaFile), true);
             if (!is_array($meta)) { continue; }
             $stored = basename((string)($meta['stored'] ?? ''));
@@ -186,12 +189,13 @@ function qaGatherItems(string $safeID): array {
         }
     }
 
-    /* ---------- recordings ---------- */
+    /* ---------- recordings ---------- (top level only — trash/ excluded) */
     $recDir = QA_DATA_DIR . '/recordings/' . $safeID;
     if (is_dir($recDir)) {
         $groups = [];
         foreach (scandir($recDir) ?: [] as $f) {
-            if ($f === '.' || $f === '..') { continue; }
+            if ($f === '.' || $f === '..' || $f === 'trash') { continue; }
+            if (is_dir($recDir . '/' . $f)) { continue; }
             if (preg_match('/^(.+)-(original|shortened)\.(webm|wav|mp3|ogg|m4a|flac|opus|weba|mp4|webm|mov|mkv)$/i', $f, $m)) {
                 $groups[$m[1]][$m[2]] = $f;
             } elseif (preg_match('/^(.+)-whisper-(orig|en)\.json$/i', $f, $m)) {

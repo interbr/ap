@@ -117,6 +117,8 @@ if (is_dir($attDir)) {
     $files = glob($attDir . '/*.json') ?: [];
     sort($files);
     foreach ($files as $metaFile) {
+        if (basename($metaFile) === 'mediaextras.json') { continue; } /* not an attachment */
+        if (str_contains($metaFile, '/trash/')) { continue; } /* never list the trash */
         $meta = json_decode((string)file_get_contents($metaFile), true);
         if (!is_array($meta)) { continue; }
         $stored = basename((string)($meta['stored'] ?? ''));
@@ -133,7 +135,8 @@ $recDir = QA_DATA_DIR . '/recordings/' . $safeID;
 if (is_dir($recDir)) {
     $groups = [];
     foreach (scandir($recDir) ?: [] as $f) {
-        if ($f === '.' || $f === '..') { continue; }
+        if ($f === '.' || $f === '..' || $f === 'trash') { continue; } /* never list the trash */
+        if (is_dir($recDir . '/' . $f)) { continue; }
         if (preg_match('/^(.+)-(original|shortened)\.(webm|wav|mp3|ogg|m4a|flac|opus|weba|mp4|webm|mov|mkv)$/i', $f, $m)) {
             $groups[$m[1]][$m[2]] = $f;
         } elseif (preg_match('/^(.+)-whisper-(orig|en)\.json$/i', $f, $m)) {

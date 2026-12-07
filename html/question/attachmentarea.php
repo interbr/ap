@@ -1179,12 +1179,42 @@ $(function(){
     if ($('#attDisplayArea').data('attId') === item.id) { attDisplay(item.id); }
   }
 
+  /* Server-backed? Then removal must ALSO move the files on the server
+   * into the question folder's trash (attachmentdelete.php):
+   *   cloud/office document  → sidecar token (officeToken)
+   *   uploaded attachment    → the stored file behind serveupload.php?p=
+   *   recording              → the token behind getrecording.php?f=
+   * Client-only items (fresh blobs, plain links) have nothing on disk. */
+  function attServerDeleteInfo(item) {
+    if (!ATT_CAN_UPLOAD) { return null; }
+    if (item.officeToken) {
+      return { kind: 'attachment', token: item.officeToken };
+    }
+    if (item.src && item.src.indexOf('serveupload.php?p=') !== -1) {
+      var m = item.src.match(/[?&]p=([^&]+)/);
+      if (m) { return { kind: 'attachment', stored: decodeURIComponent(m[1].replace(/\+/g, '%20')) }; }
+    }
+    var vsrc = (item.versions && (item.versions.original || item.versions.shortened)) || null;
+    if (vsrc && vsrc.indexOf('getrecording.php?f=') !== -1) {
+      var mv = vsrc.match(/[?&]f=([^&]+)/);
+      if (mv) {
+        var f = decodeURIComponent(mv[1].replace(/\+/g, '%20'));
+        return { kind: 'recording', token: f.replace(/-(original|shortened)\.[A-Za-z0-9]+$/i, '') };
+      }
+    }
+    return null;
+  }
+
   function attCell(item) {
     var $cell = $('<div class="attCell" data-id="' + item.id + '"></div>');
     var $body = $('<div class="attCellBody"></div>');
     var $name = $('<div class="attCellName"></div>').text(item.name);
     var $dot = $('<button type="button" class="attDot" title="Mark with the chosen color"></button>');
-    var $remove = $('<button type="button" class="attRemove" title="Remove attachment">×</button>');
+    /* only the writing process may remove — the answer zone / a sent
+     * question is closed (serveupload policy), so no × there at all */
+    var $remove = ATT_CAN_UPLOAD
+      ? $('<button type="button" class="attRemove" title="Remove attachment (goes to the question folder\'s trash)">×</button>')
+      : null;
 
     if (item.kind === 'audio') {
       $body.append(attMiniPlayer(item));
@@ -1246,6 +1276,19 @@ $(function(){
     $dot.on('click', function (e) { e.stopPropagation(); attMark(item, $cell, $dot); return false; });
     $remove.on('click', function (e) {
       e.stopPropagation();
+      /* server side first: files + metadata move to the question folder's
+       * trash; the reader never lists trash, so it stays gone on recall */
+      var del = attServerDeleteInfo(item);
+      if (del) {
+        $.post(ATT_BASE + 'attachmentdelete.php', del).fail(function () {
+          /* grid cell is gone client-side anyway; tell the user the server
+           * copy survived (it will be back on recall) */
+          $('<div class="textdiv attDeleteFail"></div>')
+            .text('The attachment could not be moved to the trash on the server (it stays in the question for now).')
+            .insertBefore('#attDisplayArea');
+          setTimeout(function () { $('.attDeleteFail').fadeOut(function () { $(this).remove(); }); }, 6000);
+        });
+      }
       if (item.blob && item.src) { URL.revokeObjectURL(item.src); }
       attItems = $.grep(attItems, function (x) { return x.id !== item.id; });
       if ($('#attDisplayArea').data('attId') === item.id) {
@@ -1254,10 +1297,14 @@ $(function(){
           .removeData('attId');
       }
       renderAttGrid();
+      /* persist the removal into the local draft at once, so a deleted
+       * item cannot ghost back in on the next recall */
+      if (typeof wqDraftStore === 'function') { wqDraftStore(); }
       return false;
     });
     $cell.on('click', function () { attDisplay(item.id); });
-    $cell.append($remove, $body, $name, $dot);
+    if ($remove) { $cell.append($remove); }
+    $cell.append($body, $name, $dot);
     return $cell;
   }
 
