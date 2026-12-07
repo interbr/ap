@@ -161,6 +161,11 @@ function qaGatherItems(string $safeID): array {
             }
 
             $kind = ($meta['kind'] ?? '') === 'pdf' || ($meta['kind'] ?? '') === 'document' ? 'document' : (string)($meta['kind'] ?? 'other');
+            /* audio/video: the background worker's shortened version and
+             * both whisper timelines ride along, so the frontend can show
+             * the player versions and the transcription viewer right from
+             * a recalled question. */
+            $isMediaKind = $kind === 'audio' || $kind === 'video';
             $items[] = [
                 'type' => 'attachment',
                 'name' => (string)($meta['name'] ?? $stored),
@@ -168,6 +173,19 @@ function qaGatherItems(string $safeID): array {
                 'kind' => $kind,
                 'src' => 'serveupload.php?p=' . rawurlencode($stored),
                 'size' => isset($meta['size']) ? (int)$meta['size'] : null,
+                'versions' => $isMediaKind ? [
+                    'original' => 'serveupload.php?p=' . rawurlencode($stored),
+                    'shortened' => !empty($meta['shortened'])
+                        ? 'serveupload.php?p=' . rawurlencode(basename((string)$meta['shortened']))
+                        : null,
+                ] : null,
+                'transcript' => !empty($meta['transcript'])
+                    ? ['language' => (string)($meta['language'] ?? '?'), 'segments' => $meta['transcript']]
+                    : null,
+                'transcriptOriginal' => !empty($meta['transcriptOriginal'])
+                    ? ['language' => (string)($meta['language'] ?? '?'), 'segments' => $meta['transcriptOriginal']]
+                    : null,
+                'mediaBg' => $meta['mediaBg'] ?? null,
                 'pages' => !empty($meta['pages'])
                     ? array_map(static function (array $p): array {
                         /* the same relative page URLs the processupload

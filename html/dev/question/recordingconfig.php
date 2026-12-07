@@ -15,6 +15,9 @@ define('FFMPEG_BIN', '/usr/bin/ffmpeg');
 define('FFPROBE_BIN', '/usr/bin/ffprobe');
 define('WHISPER_BIN', '/var/www/data_hdfepp.io/whisper.cpp/build/bin/whisper-cli');
 define('WHISPER_MODEL', '/var/www/data_hdfepp.io/whisper.cpp/models/ggml-small.bin');
+/* CLI php binary — the detached background worker is started with it
+ * (php-fpm's PATH is minimal, so an absolute path is required) */
+define('MEDIA_PHP_BIN', '/usr/bin/php');
 define('TESSERACT_BIN', '/usr/bin/tesseract');
 define('ABIWORD_BIN', '/usr/bin/abiword');
 define('PDFTOPPM_BIN', '/usr/bin/pdftoppm');

@@ -175,6 +175,7 @@ $(function(){
       note: it.note || '', stamps: it.stamps || [],
       transcript: it.transcript || null, versions: it.versions || null,
       transcriptOriginal: it.transcriptOriginal || null,
+      mediaBg: it.mediaBg || null,
       superfile: it.superfile === true, officeToken: it.officeToken || null,
       cat: it.cat || null, text: it.text || null,
       dupNo: it.dupNo || null
@@ -236,8 +237,13 @@ $(function(){
     if (!needPages && !needTranscripts) { return; }
     $.getJSON(ATT_BASE + 'questionassentin-format.php?mode=json').done(function (d) {
       if (!d || !d.ok) { return; }
-      var byName = {}, recByToken = {}, got = 0;
-      $.each(d.attachments || [], function (i, a) { byName[a.name] = a; });
+      var byName = {}, byStored = {}, recByToken = {}, got = 0;
+      $.each(d.attachments || [], function (i, a) {
+        byName[a.name] = a;
+        /* uploads are keyed by their stored file name (the p= of the src) */
+        var sm = /p=([^&]+)/.exec(a.src || a.url || '');
+        if (sm) { byStored[decodeURIComponent(sm[1])] = a; }
+      });
       $.each(d.recordings || [], function (i, r) { recByToken[r.token] = r; });
       $.each(attItems, function (i, it) {
         var a = byName[it.name];
@@ -260,8 +266,40 @@ $(function(){
           it.transcriptOriginal = r.transcriptOriginal;
           got++;
         }
+        /* uploaded audio/video: the background worker's result rides in
+         * the attachment item (shortened version + both timelines).
+         * mode=json carries the raw meta (shortened/transcript as plain
+         * arrays), the reader items the folded shape — normalize both. */
+        var sm = /p=([^&]+)/.exec(it.src || '');
+        var up = sm ? byStored[decodeURIComponent(sm[1])] : null;
+        if (up && (it.kind === 'audio' || it.kind === 'video')) {
+          var upShort = (up.versions && up.versions.shortened) ? up.versions.shortened : (up.shortened || null);
+          var upTr = up.transcript
+            ? (up.transcript.segments ? up.transcript
+               : { language: up.language || '?', segments: up.transcript })
+            : null;
+          var upTrO = up.transcriptOriginal
+            ? (up.transcriptOriginal.segments ? up.transcriptOriginal
+               : { language: up.language || '?', segments: up.transcriptOriginal })
+            : null;
+          if (!it.versions && upShort) {
+            it.versions = { original: it.src, shortened: ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(upShort) };
+            got++;
+          } else if (it.versions && !it.versions.shortened && upShort) {
+            it.versions.shortened = ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(upShort);
+            got++;
+          }
+          if (!it.transcript && upTr) { it.transcript = upTr; got++; }
+          if (!it.transcriptOriginal && upTrO) { it.transcriptOriginal = upTrO; got++; }
+          if (up.mediaBg === 'pending' || up.mediaBg === 'running') { it.mediaBg = 'pending'; }
+          else if (it.mediaBg === 'pending' && (!up.mediaBg || up.mediaBg === 'done')) {
+            it.mediaBg = up.mediaBg || 'done';
+            got++;
+          }
+        }
       });
       if (got) { renderAttGrid(); }
+      attStartBgPollers();
     });
   }
   function wqDraftClear() {
@@ -324,7 +362,8 @@ $(function(){
       pages: s.pages, thumb: s.thumb, pending: s.pending,
       nextcloud: s.nextcloud, note: s.note, stamps: s.stamps,
       transcript: s.transcript, versions: s.versions,
-      transcriptOriginal: s.transcriptOriginal || null
+      transcriptOriginal: s.transcriptOriginal || null,
+      mediaBg: s.mediaBg || null
     });
     item.size = s.size || null;
     item.superfile = s.superfile === true;
@@ -424,6 +463,9 @@ $(function(){
       attApplyServerStamps(r.media, attItems);
       attApplyServerNotes(r.media, attItems);
       renderAttGrid();
+      /* uploads processed in the background may still be running — keep
+       * polling them until uploadstatus.php reports the result */
+      attStartBgPollers();
       /* the item shown in the display area (the latest media) reloads its
        * media settings — stamps, note and per-file volume are visible
        * right away, not only after the next click */
@@ -490,7 +532,8 @@ $(function(){
           versions: s.versions ? {
             original: attPrefix(s.versions.original),
             shortened: attPrefix(s.versions.shortened)
-          } : null
+          } : null,
+          mediaBg: s.mediaBg || null
         });
         it.officeToken = s.officeToken || null;
         it.size = s.size || null;
@@ -510,6 +553,8 @@ $(function(){
       attApplyServerStamps(d.media, attItems);
       attApplyServerNotes(d.media, attItems);
       renderAttGrid();
+      /* background media processing still running on the server */
+      attStartBgPollers();
       /* the shown item reloads its media settings right away */
       var curId = $('#attDisplayArea').data('attId');
       if (curId !== null && curId !== undefined && attById(curId)) { attDisplay(curId); }
@@ -1217,12 +1262,66 @@ $(function(){
       /* superfile: html container — files dropped into it are not saved on preview */
       item.superfile = !!res.superfile || (isHtmlItem(item) && /superfile/i.test(item.name || ''));
       if (item.blob && item.src) { URL.revokeObjectURL(item.src); item.blob = null; }
+      /* audio/video: the shortened version + both transcripts are prepared
+       * in the background — the player shows the pending note and the
+       * poller adopts them when uploadstatus.php reports done */
+      if (res.mediaBg === 'pending') {
+        item.mediaBg = 'pending';
+        item.versions = { original: item.src, shortened: null };
+        attStartBgPoll(item);
+      }
     } else {
       item.pending = [(res && res.error) || 'processing failed'];
     }
     $('#attPasteNote').hide(); /* the paste-row "working" note is done */
     renderAttGrid();
     if ($('#attDisplayArea').data('attId') === item.id) { attDisplay(item.id); }
+  }
+
+  /* ---------- background media processing (uploaded audio/video) ----------
+   * processupload.php answers right away; uploadmediabg.php (detached
+   * worker) builds the shortened version and both whisper timelines. The
+   * frontend polls uploadstatus.php until mediaBg leaves pending/running,
+   * then adopts the result into the item (player versions + transcripts). */
+  function attStartBgPoll(item) {
+    if (item._bgPoll) { return; }
+    var m = /p=([^&]+)/.exec(item.src || '');
+    if (!m) { return; }
+    item._bgPoll = setInterval(function () {
+      if ($.inArray(item, attItems) === -1) { /* the item was deleted */
+        clearInterval(item._bgPoll); item._bgPoll = null; return;
+      }
+      $.getJSON(ATT_BASE + 'uploadstatus.php?p=' + m[1]).done(function (s) {
+        if (!s || !s.ok) { return; }
+        if (s.mediaBg === 'pending' || s.mediaBg === 'running') { return; } /* keep polling */
+        clearInterval(item._bgPoll); item._bgPoll = null;
+        item.mediaBg = s.mediaBg || 'done';
+        if (s.shortened) {
+          item.versions = item.versions || { original: item.src, shortened: null };
+          item.versions.shortened = ATT_BASE + 'serveupload.php?p=' + encodeURIComponent(s.shortened);
+        }
+        if (s.transcript && s.transcript.segments && s.transcript.segments.length) {
+          item.transcript = s.transcript;
+        }
+        if (s.transcriptOriginal && s.transcriptOriginal.segments && s.transcriptOriginal.segments.length) {
+          item.transcriptOriginal = s.transcriptOriginal;
+        }
+        item.pending = s.pending || [];
+        renderAttGrid();
+        if ($('#attDisplayArea').data('attId') === item.id) { attDisplay(item.id); }
+      });
+    }, 5000);
+    /* safety net: stop polling after ~40 minutes whatever happens */
+    setTimeout(function () {
+      if (item._bgPoll) { clearInterval(item._bgPoll); item._bgPoll = null; }
+    }, 40 * 60 * 1000);
+  }
+  /* a recalled question may still have media processing running on the
+   * server — restart the pollers for every pending item */
+  function attStartBgPollers() {
+    $.each(attItems, function (i, it) {
+      if (it.mediaBg === 'pending' && !it._bgPoll) { attStartBgPoll(it); }
+    });
   }
 
   function processUploadFile(file) {
@@ -1516,6 +1615,11 @@ $(function(){
 
     if (item.processing) {
       $body.append('<div class="attProcessing">… processing on the server</div>');
+    } else if (item.mediaBg === 'pending' || item.mediaBg === 'running') {
+      /* audio/video: the shortened version + transcripts are being built
+       * in the background — the grid cell says so until they arrive */
+      $body.append($('<div class="attProcessing"></div>')
+        .text('shortened + transcript: preparing in the background …'));
     } else if (item.pending && item.pending.length) {
       /* details come as a description overlay in the display area */
       $body.append($('<div class="attPendingNote" title="Click the attachment for details">⚠ info</div>'));
@@ -2187,10 +2291,11 @@ $(function(){
       });
       $versionRow.append($b);
     });
-    /* while the recording is still processing, show that the shortened
+    /* while the media is still being processed (recording in flight or
+     * upload processed in the background), show that the shortened
      * version is on its way — the player re-renders with it selected as
-     * soon as saverecording.php delivers both versions */
-    if (item.processing) {
+     * soon as the server delivers both versions */
+    if (item.processing || item.mediaBg === 'pending' || item.mediaBg === 'running') {
       $versionRow.append($('<span class="pVersionPending"></span>')
         .text('Shortened (no pauses) — processing …'));
     }
@@ -2235,7 +2340,7 @@ $(function(){
     else { $box.append($media); }
     $box.append($seek,
       $('<div class="pRow pControls"></div>').append($play, $time, makeVolumeControl(media, item), $speedRow));
-    if (versions.shortened || item.processing) { $box.append($versionRow); }
+    if (versions.shortened || item.processing || item.mediaBg === 'pending' || item.mediaBg === 'running') { $box.append($versionRow); }
     $wrap.append($box);
 
     /* transcript of the playing version, bound to the player — rebuilt

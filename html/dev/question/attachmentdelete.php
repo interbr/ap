@@ -112,7 +112,7 @@ if ($kind === 'recording') {
         if ($f === '.' || $f === '..' || $f === 'trash') { continue; }
         /* strictly the token's own files: <token>-original.webm, -shortened…,
          * -whisper-orig.json, -whisper-en.json */
-        if ($token !== '' && preg_match('/^' . preg_quote($token, '/') . '-(original|shortened|whisper-orig|whisper-en)\.[A-Za-z0-9]+$/i', $f)) {
+        if ($token !== '' && preg_match('/^' . preg_quote($token, '/') . '-(original|shortened|whisper-orig|whisper-en|whisper-full-orig|whisper-full-en)\.[A-Za-z0-9]+$/i', $f)) {
             $dest = d_move($recDir . '/' . $f, $trashDir);
             if ($dest !== null) { $moved[] = 'recordings/' . $safeID . '/trash/' . $dest; }
             else { $missing[] = $f; }

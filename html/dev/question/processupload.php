@@ -763,6 +763,13 @@ if ($kind === 'document' || $kind === 'pdf') {
 }
 
 /* ---------- sidecar JSON with the whole processing result ---------- */
+/* audio/video: the shortened version and the two whisper transcripts are
+ * prepared by the detached background worker (uploadmediabg.php) — the
+ * upload answers right away and the frontend polls uploadstatus.php. */
+$isMedia = $kind === 'audio' || $kind === 'video';
+if ($isMedia) {
+    $pending[] = 'the shortened version and the transcript are being prepared in the background';
+}
 $meta = [
     'token' => $token,
     'name' => $isPaste ? preg_replace('/\.html$/i', '', $safeName) : $safeName,
@@ -779,7 +786,25 @@ $meta = [
     'nextcloudPath' => $nextcloudPath,
     'processedAt' => gmdate('c'),
 ];
+if ($isMedia) {
+    $meta['mediaBg'] = 'pending';
+}
 file_put_contents($dir . '/' . $token . '.json', json_encode($meta, JSON_UNESCAPED_UNICODE));
+
+/* ---------- detached background worker for audio/video ----------
+ * fires uploadmediabg.php with the shared media pipeline; the sidecar's
+ * mediaBg field (pending -> running -> done/failed) is the lock, so the
+ * frontend polls uploadstatus.php until the shortened version and both
+ * transcripts are ready. */
+if ($isMedia) {
+    $workerCmd = 'nohup ' . escapeshellarg(MEDIA_PHP_BIN) . ' '
+        . escapeshellarg(__ROOT__ . '/uploadmediabg.php') . ' '
+        . escapeshellarg($safeID) . ' '
+        . escapeshellarg($token) . ' '
+        . escapeshellarg(basename($stored))
+        . ' >/dev/null 2>&1 &';
+    exec($workerCmd);
+}
 
 respond(200, [
     'ok' => true,
@@ -797,4 +822,5 @@ respond(200, [
     'pending' => $pending,
     'nextcloud' => $nextcloudEditUrl ?: ($nextcloudUrl ?? NEXTCLOUD_FILES_URL),
     'nextcloudPath' => $nextcloudPath,
+    'mediaBg' => $isMedia ? 'pending' : null,
 ]);
