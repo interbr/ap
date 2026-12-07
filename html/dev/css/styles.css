@@ -1047,6 +1047,7 @@ label.error {
     max-width: 520px;
     margin: 8px 0;
     padding: 20px;
+    box-sizing: border-box;
     border: 1px solid #99a;
     border-radius: 6px;
     background: #f7f9fb;
