@@ -32,7 +32,8 @@ if (PHP_SAPI !== 'cli') {
 $safeID = isset($argv[1]) ? preg_replace('/[^A-Za-z0-9_-]/', '', $argv[1]) : '';
 $token = isset($argv[2]) ? preg_replace('/[^A-Za-z0-9._-]/', '', $argv[2]) : '';
 $stored = isset($argv[3]) ? basename($argv[3]) : '';
-if ($safeID === '' || $token === '' || $stored === '' || !preg_match('/^[A-Za-z0-9._-]+$/', $stored) || str_contains($stored, '..')) {
+if ($safeID === '' || $token === '' || $stored === ''
+    || !preg_match('/^[A-Za-z0-9 ._()-]+$/', $stored) || str_contains($stored, '..')) {
     error_log('uploadmediabg: bad arguments');
     exit(1);
 }

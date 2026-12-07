@@ -109,19 +109,31 @@ $(function(){
 
 <?php if ($ATT_CTX === 'write'): ?>
   /* ---------- Preview / Categorize ----------
-   * The single button row above the attachment area starts with ONLY
-   * "Preview". After the first preview the "Categorize Question" button
-   * appears next to it. Clicking Categorize saves the text, opens the
-   * preview and auto-expands the category form. */
-  var wqPreviewed = false;        /* was the preview opened at least once? */
+   * Both button rows (above and below the attachment area) start with
+   * ONLY "Preview". After the first preview the "Categorize Question"
+   * button appears on both rows — it BLURS (disabled) as soon as anything
+   * changes afterwards (question text or attachments) and comes back when
+   * a fresh preview has been made. Clicking Categorize saves the text,
+   * opens the preview and auto-expands the category form. */
+  var wqPreviewed = false;         /* was the preview opened at least once? */
+  var wqDirtySincePreview = false; /* changed since that preview? */
 
   function wqSyncCategorize() {
-    var $btns = $('#clickCategorizeAbove');
+    var $btns = $('#clickCategorizeAbove, #clickCategorizeBelow');
     if (!wqPreviewed) { $btns.hide(); return; }
-    $btns.show();
+    /* blurred = the preview is out of date; a fresh preview un-blurs */
+    $btns.prop('disabled', wqDirtySincePreview)
+      .toggleClass('attCategorizeBlurred', wqDirtySincePreview)
+      .show();
+  }
+  /* any change to the question or its attachments after the preview */
+  function wqMarkChanged() {
+    if (!wqPreviewed || wqDirtySincePreview) { return; }
+    wqDirtySincePreview = true;
+    wqSyncCategorize();
   }
 
-  $('#clickPreviewquestion').on('click', function(){
+  $('#clickPreviewquestion, #clickPreviewquestionBelow').on('click', function(){
     var question = $("textarea#content").val();
     $.ajax({
       type: "POST",
@@ -135,15 +147,17 @@ $(function(){
         if (typeof wqDraftKeep === 'function') { wqDraftKeep(); }
         /* the Categorize button appears from the first preview on */
         wqPreviewed = true;
+        wqDirtySincePreview = false;
         wqSyncCategorize();
       }
     });
     return false;
   });
 
-  /* Categorize: saves the text like Preview does, opens the preview and
-   * auto-expands the category form (categorize=1) */
-  $('#clickCategorizeAbove').on('click', function(){
+  /* Categorize (both rows): saves the text like Preview does, opens the
+   * preview and auto-expands the category form (categorize=1) */
+  $('#clickCategorizeAbove, #clickCategorizeBelow').on('click', function(){
+    if (wqDirtySincePreview) { return false; } /* blurred: preview first */
     var question = $("textarea#content").val();
     $.ajax({
       type: "POST",
@@ -154,11 +168,15 @@ $(function(){
         $('#writeQuestionIDInfo').slideUp(1000);
         if (typeof wqDraftKeep === 'function') { wqDraftKeep(); }
         wqPreviewed = true;
+        wqDirtySincePreview = false;
         wqSyncCategorize();
       }
     });
     return false;
   });
+
+  /* the question field counts as a change (after the first preview) */
+  $("textarea#content").on('input change', wqMarkChanged);
 
   /* ---------- Question-state persistence: localStorage + assentin revival ----------
    * The whole question state is remembered by the browser until the
@@ -1278,7 +1296,8 @@ $(function(){
     };
     if (item.blob && !item.src) { item.src = URL.createObjectURL(item.blob); }
     attItems.push(item);
-    /* (no dirty tracking anymore: the Categorize button keeps its label) */
+    /* a new attachment blurs the Categorize button (preview out of date) */
+    if (ATT_CONTEXT === 'write' && typeof wqMarkChanged === 'function') { wqMarkChanged(); }
     attAssignDupNo(item);
     renderAttGrid();
     attDisplay(item.id);
@@ -1701,7 +1720,8 @@ $(function(){
       }
       if (item.blob && item.src) { URL.revokeObjectURL(item.src); }
       attItems = $.grep(attItems, function (x) { return x.id !== item.id; });
-      /* (no dirty tracking anymore: the Categorize button keeps its label) */
+      /* a removed attachment blurs the Categorize button (preview out of date) */
+      if (ATT_CONTEXT === 'write' && typeof wqMarkChanged === 'function') { wqMarkChanged(); }
       if ($('#attDisplayArea').data('attId') === item.id) {
         $('#attDisplayArea').empty()
           .append('<div class="attDisplayEmpty">Choose an attachment below to show it here enlarged.</div>')
@@ -2603,7 +2623,7 @@ $(function(){
       $row.append($text);
       $row.on('click', function () {
         if (media && isFinite(seg.from)) {
-          media.currentTime = seg.from;
+          media.currentTime = seg.from / 1000; /* whisper offsets are ms */
           if (media.paused) { media.play(); }
         }
         return false;
@@ -2624,11 +2644,12 @@ $(function(){
     var $switch = $('<button type="button" class="tSwitch"></button>');
     $switch.on('click', function () { showEnglish = !showEnglish; render(); return false; });
 
-    /* follow the playback: highlight the current portion */
+    /* follow the playback: highlight the current portion (whisper
+     * offsets are milliseconds — media.currentTime is seconds) */
     if (media) {
       $(media).on('timeupdate.attt', function () {
         var t = media.currentTime, active = -1;
-        $.each(tr.segments, function (i, seg) { if (t >= seg.from - 0.15) { active = i; } });
+        $.each(tr.segments, function (i, seg) { if (t >= seg.from / 1000 - 0.15) { active = i; } });
         $.each($rows, function (i, $row) { $row.toggleClass('tActive', i === active); });
       });
     }

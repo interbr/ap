@@ -786,6 +786,13 @@ label.error {
     margin-left: 8px;
 }
 
+/* the Categorize button blurs when the question changed after the preview */
+.attCategorizeBlurred {
+    opacity: 0.45;
+    filter: grayscale(0.6);
+    cursor: not-allowed;
+}
+
 .attCopySel[disabled] {
     opacity: 0.45;
     cursor: default;
