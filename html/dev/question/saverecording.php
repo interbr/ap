@@ -87,15 +87,39 @@ $wavOk = mediaConvWav($originalPath, $wavPath);
 [$pauses, $mediaDuration] = $wavOk ? mediaDetectPauses($wavPath) : [[], null];
 
 /*
+ * LONG recordings (over 3 minutes) run through the chunked pipeline:
+ * parts of at most 3 minutes are cut and transcribed on their own, the
+ * transcoded parts are glued into one shortened file and both transcripts
+ * are merged back onto one continuous timeline (the same pipeline the
+ * background worker runs for uploaded media).
+ */
+$longResult = null;
+if ($mediaDuration !== null && $mediaDuration > MEDIA_CHUNK_SECONDS) {
+    $longResult = mediaProcessLong($originalPath, $dir, $base, $kind, $ext);
+    $pauses = $longResult['pauses'];
+}
+
+/*
  * Shortened version, without speech pauses — built by the shared media
  * library (the same pipeline the background worker runs for uploaded
  * audio/video). Returns null on success or a warning string; the warning
- * keeps only the original.
+ * keeps only the original. (Short recordings only — long ones were
+ * processed in parts above.)
  */
 $shortenedPath = $dir . '/' . $base . '-shortened.' . $ext;
-$warning = mediaMakeShortened($originalPath, $shortenedPath, $kind, $pauses, $mediaDuration);
-if ($warning !== null) {
-    $shortenedPath = null;
+$warning = null;
+if ($longResult !== null) {
+    if ($longResult['shortened'] !== null) {
+        $shortenedPath = $dir . '/' . $longResult['shortened'];
+    } else {
+        $shortenedPath = null;
+        $warning = $longResult['warning'];
+    }
+} else {
+    $warning = mediaMakeShortened($originalPath, $shortenedPath, $kind, $pauses, $mediaDuration);
+    if ($warning !== null) {
+        $shortenedPath = null;
+    }
 }
 
 /*
@@ -117,7 +141,13 @@ $segments = null;          /* shortened timeline — the default player version 
 $segmentsOriginal = null;  /* original timeline — its own whisper run */
 $whisperWarn = null;
 
-if ($shortenedPath !== null) {
+if ($longResult !== null) {
+    /* the chunked pipeline already transcribed both timelines */
+    $language = $longResult['language'];
+    $segments = $longResult['segments'] ?: null;
+    $segmentsOriginal = $longResult['segmentsOriginal'] ?: null;
+    if ($longResult['warning'] !== null) { $whisperWarn = $longResult['warning']; }
+} elseif ($shortenedPath !== null) {
     /* A) the original recording, in its own timeline */
     $wavOrig = $dir . '/' . $base . '-16k-orig.wav';
     if (mediaConvWav($originalPath, $wavOrig)) {

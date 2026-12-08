@@ -119,8 +119,27 @@ if ($wavOk) {
     $warning = 'the file could not be prepared for processing; the original was kept';
 }
 
+/* ---------- LONG media (over 3 minutes): processed in parts ----------
+ * Every part of at most 3 minutes is cut and transcribed on its own,
+ * the transcoded parts are glued into one shortened file and both
+ * transcripts are merged back onto one continuous timeline. The original
+ * is kept exactly as it is. */
+if ($mediaDuration !== null && $mediaDuration > MEDIA_CHUNK_SECONDS) {
+    bgProgress($metaFile, 10, 'processing in parts of 3 minutes');
+    $long = mediaProcessLong($origPath, $dir, $base, $kind, $ext,
+        static function (int $percent, string $stage) use ($metaFile): void {
+            bgProgress($metaFile, $percent, $stage);
+        });
+    $pauses = $long['pauses'];
+    if ($long['shortened'] !== null) { $shortenedBase = $long['shortened']; }
+    $language = $long['language'];
+    $segments = $long['segments'] ?: null;
+    $segmentsOriginal = $long['segmentsOriginal'] ?: null;
+    if ($long['warning'] !== null) {
+        $warning = $warning !== null ? $warning . '; ' . $long['warning'] : $long['warning'];
+    }
+} elseif ($kind === 'audio' || $kind === 'video') {
 /* ---------- shortened version without speech pauses ---------- */
-if ($kind === 'audio' || $kind === 'video') {
     bgProgress($metaFile, 10, 'cutting the speech pauses');
     $shortenedPath = $dir . '/' . $base . '-shortened.' . $ext;
     $shortWarn = mediaMakeShortened($origPath, $shortenedPath, $kind, $pauses, $mediaDuration);
@@ -129,10 +148,9 @@ if ($kind === 'audio' || $kind === 'video') {
     } else {
         $warning = $warning !== null ? $warning . '; ' . $shortWarn : $shortWarn;
     }
-}
 
-/* ---------- whisper: each timeline gets its own run ---------- */
-if ($shortenedBase !== null) {
+    /* ---------- whisper: each timeline gets its own run ---------- */
+    if ($shortenedBase !== null) {
     /* A) the original file, in its own timeline */
     bgProgress($metaFile, 18, 'transcribing (original timeline)');
     $wavOrig = $dir . '/' . $base . '-16k-orig.wav';
@@ -160,21 +178,22 @@ if ($shortenedBase !== null) {
         error_log('uploadmediabg: wav conversion (shortened) failed for ' . $stored);
         $warning = ($warning !== null ? $warning . '; ' : '') . 'the shortened timeline could not be prepared for whisper';
     }
-} else {
-    /* one timeline only — the original run serves both versions */
-    bgProgress($metaFile, 18, 'transcribing');
-    $wav1 = $dir . '/' . $base . '-16k.wav';
-    if (is_file($wav1) || mediaConvWav($origPath, $wav1)) {
-        [$language, $segments] = mediaTranscribe(
-            $wav1, $dir . '/' . $base . '-whisper-orig', $dir . '/' . $base . '-whisper-en', $wWarn
-        );
-        @unlink($wav1);
-        if ($wWarn !== null) { $warning = $warning !== null ? $warning . '; ' . $wWarn : $wWarn; }
     } else {
-        error_log('uploadmediabg: wav conversion failed for ' . $stored);
-        $warning = ($warning !== null ? $warning . '; ' : '') . 'the transcript could not be created';
+        /* one timeline only — the original run serves both versions */
+        bgProgress($metaFile, 18, 'transcribing');
+        $wav1 = $dir . '/' . $base . '-16k.wav';
+        if (is_file($wav1) || mediaConvWav($origPath, $wav1)) {
+            [$language, $segments] = mediaTranscribe(
+                $wav1, $dir . '/' . $base . '-whisper-orig', $dir . '/' . $base . '-whisper-en', $wWarn
+            );
+            @unlink($wav1);
+            if ($wWarn !== null) { $warning = $warning !== null ? $warning . '; ' . $wWarn : $wWarn; }
+        } else {
+            error_log('uploadmediabg: wav conversion failed for ' . $stored);
+            $warning = ($warning !== null ? $warning . '; ' : '') . 'the transcript could not be created';
+        }
     }
-}
+} /* end short path (audio/video under 3 minutes, other kinds) */
 
 /* ---------- write the result into the sidecar ---------- */
 bgProgress($metaFile, 95, 'finishing');
