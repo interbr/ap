@@ -235,10 +235,14 @@ function qaGatherItems(string $safeID): array {
                 $groups[$m[1]]['whisper-' . strtolower($m[2])] = $f;
             } elseif (preg_match('/^(.+)-whisper-full-(orig|en)\.json$/i', $f, $m)) {
                 $groups[$m[1]]['whisper-full-' . strtolower($m[2])] = $f;
+            } elseif (preg_match('/^(.+)-poster\.jpg$/i', $f, $m)) {
+                $groups[$m[1]]['poster'] = $f;
             }
         }
         ksort($groups);
         foreach ($groups as $token => $g) {
+            /* a group without any media (only meta files) is no attachment */
+            if (!isset($g['original']) && !isset($g['shortened'])) { continue; }
             $items[] = [
                 'type' => 'recording',
                 'name' => $token,
@@ -250,6 +254,8 @@ function qaGatherItems(string $safeID): array {
                     'original' => isset($g['original']) ? 'getrecording.php?f=' . rawurlencode($g['original']) : null,
                     'shortened' => isset($g['shortened']) ? 'getrecording.php?f=' . rawurlencode($g['shortened']) : null,
                 ],
+                /* the poster frame for the grid cell (video recordings) */
+                'thumb' => isset($g['poster']) ? 'getrecording.php?f=' . rawurlencode($g['poster']) : null,
                 'transcript' => qaFoldTranscript($g, $recDir),
                 /* the original recording's own transcript (original
                  * timeline); null when the recording has no shortened

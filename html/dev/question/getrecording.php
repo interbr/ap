@@ -13,7 +13,9 @@ require_once __ROOT__ . '/qa_session.php';
 $questionID = isset($_SESSION['questionID']) ? (string)$_SESSION['questionID'] : '';
 $safeID = preg_replace('/[^A-Za-z0-9_-]/', '', $questionID);
 $file = basename((string)($_GET['f'] ?? ''));
-if ($safeID === '' || $file === '' || !preg_match('/^[A-Za-z0-9._-]+-(a|v)-[a-f0-9]{8}-(original|shortened)\.(webm|mp4|ogg)$/', $file)) {
+if ($safeID === '' || $file === ''
+    || !preg_match('/^[A-Za-z0-9._-]+-(a|v)-[a-f0-9]{8}-(original|shortened)\.(webm|mp4|ogg)$/', $file)
+        && !preg_match('/^[A-Za-z0-9._-]+-(a|v)-[a-f0-9]{8}-poster\.jpg$/', $file)) {
     http_response_code(400);
     exit('Bad request');
 }
@@ -37,8 +39,9 @@ if (!is_file($path) || !str_starts_with(realpath($path), (string)realpath(RECORD
 
 /* MIME type by kind marker in the name (a = audio, v = video) and extension. */
 $isVideo = str_contains($file, '-v-');
-$ext = pathinfo($file, PATHINFO_EXTENSION);
-if ($ext === 'mp4') {
+if (str_ends_with($file, '-poster.jpg')) {
+    $mime = 'image/jpeg'; /* the grid-cell poster frame */
+} elseif (($ext = pathinfo($file, PATHINFO_EXTENSION)) === 'mp4') {
     $mime = $isVideo ? 'video/mp4' : 'audio/mp4';
 } elseif ($ext === 'ogg') {
     $mime = 'audio/ogg';

@@ -87,6 +87,23 @@ $wavOk = mediaConvWav($originalPath, $wavPath);
 [$pauses, $mediaDuration] = $wavOk ? mediaDetectPauses($wavPath) : [[], null];
 
 /*
+ * Poster frame for video recordings: the grid cell shows it instead of
+ * loading the whole video. Served by getrecording.php like the media.
+ */
+$poster = null;
+if ($kind === 'video') {
+    $posterFile = $dir . '/' . $base . '-poster.jpg';
+    exec(implode(' ', array_map('escapeshellarg', [
+        FFMPEG_BIN, '-y', '-ss', '1', '-i', $originalPath,
+        '-frames:v', '1', '-vf', "scale='min(400,iw)':-1", $posterFile,
+    ])) . ' 2>&1', $pOut, $pCode);
+    if ($pCode === 0 && is_file($posterFile)) {
+        chmod($posterFile, 0664);
+        $poster = basename($posterFile);
+    }
+}
+
+/*
  * LONG recordings (over 3 minutes) run through the chunked pipeline:
  * parts of at most 3 minutes are cut and transcribed on their own, the
  * transcoded parts are glued into one shortened file and both transcripts
@@ -193,6 +210,7 @@ respond(200, [
     'ok' => true,
     'original' => basename($originalPath),
     'shortened' => $shortenedPath !== null ? basename($shortenedPath) : null,
+    'poster' => $poster,
     'language' => $language,
     'segments' => $segments,
     'segmentsOriginal' => $segmentsOriginal,

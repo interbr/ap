@@ -1127,6 +1127,7 @@ $(function(){
           } else {
             $('#videoStatus').text('Recording finished and saved in two versions. It is in the attachment grid — play it enlarged above the grid, with the transcript bound to the player.');
             ph.name = res.original;
+            ph.thumb = res.poster ? ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.poster) : null;
             ph.versions = {
               original: ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.original),
               shortened: res.shortened ? ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.shortened) : null
@@ -1211,6 +1212,7 @@ $(function(){
           } else {
             $('#desktopStatus').text('Recording finished and saved in two versions. It is in the attachment grid — play it enlarged above the grid, with the transcript bound to the player.');
             ph.name = 'Desktop: ' + (res.original || '').replace(/^[0-9-]+-[a-z]-[0-9a-f]{8}-/, '');
+            ph.thumb = res.poster ? ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.poster) : null;
             ph.versions = {
               original: ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.original),
               shortened: res.shortened ? ATT_BASE + 'getrecording.php?f=' + encodeURIComponent(res.shortened) : null
@@ -1816,17 +1818,28 @@ $(function(){
     if (item.kind === 'audio') {
       $body.append(attMiniPlayer(item));
     } else if (item.kind === 'video') {
-      if (item.src) {
-        var $v = $('<video class="attCellVideo" muted playsinline preload="metadata"></video>').prop('src', item.src);
-        attRegisterMedia($v[0], item);
-        var $badge = $('<button type="button" class="attVideoBadge" title="Play here">▶</button>');
+      if (item.thumb) {
+        /* the poster frame instead of loading the whole video into the
+         * cell — the ▶ badge opens the player enlarged above the grid */
+        var $t = $('<img class="attCellImage" alt="">').prop('src', item.thumb + attZoneSuffix(item.thumb));
+        var $badge = $('<button type="button" class="attVideoBadge" title="Play enlarged above the grid">▶</button>');
         $badge.on('click', function (e) {
           e.stopPropagation();
-          if ($v[0].paused) { $v[0].play(); $badge.text('❚❚'); } else { $v[0].pause(); $badge.text('▶'); }
+          attDisplay(item.id);
           return false;
         });
-        $v.on('ended', function () { $badge.text('▶'); });
-        $body.append($v, $badge);
+        $body.append($t, $badge);
+      } else if (item.src) {
+        var $v = $('<video class="attCellVideo" muted playsinline preload="metadata"></video>').prop('src', item.src);
+        attRegisterMedia($v[0], item);
+        var $badge2 = $('<button type="button" class="attVideoBadge" title="Play here">▶</button>');
+        $badge2.on('click', function (e) {
+          e.stopPropagation();
+          if ($v[0].paused) { $v[0].play(); $badge2.text('❚❚'); } else { $v[0].pause(); $badge2.text('▶'); }
+          return false;
+        });
+        $v.on('ended', function () { $badge2.text('▶'); });
+        $body.append($v, $badge2);
       } else {
         $body.append($('<div class="attCellIcon" style="font-size:40px">🎬</div>'));
       }
@@ -2924,6 +2937,7 @@ $(function(){
     var $media = isVideo
       ? $('<video class="attMediaEl attMediaVideo" playsinline preload="metadata"></video>')
       : $('<audio class="attMediaEl" preload="metadata"></audio>');
+    if (isVideo && item.thumb) { $media.prop('poster', item.thumb); }
     var media = $media[0];
     attRegisterMedia(media);
 

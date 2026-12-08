@@ -701,12 +701,21 @@ if ($pdfPath !== null) {
     }
 }
 
-/* ---------- images: one thumbnail ---------- */
+/* ---------- images: one thumbnail; videos: a poster frame ---------- */
 $thumb = null;
 if ($kind === 'image') {
     $thumbFile = $dir . '/pages/' . $token . '-thumb.jpg';
     if (!is_dir(dirname($thumbFile))) { mkdir(dirname($thumbFile), 0775, true); }
     [$code, $out] = runCmd([FFMPEG_BIN, '-y', '-i', $stored, '-vf', "scale='min(400,iw)':-1", $thumbFile]);
+    if ($code === 0 && is_file($thumbFile)) {
+        $thumb = 'pages/' . $token . '-thumb.jpg';
+    }
+} elseif ($kind === 'video') {
+    /* the grid cell shows this poster instead of loading the whole video */
+    $thumbFile = $dir . '/pages/' . $token . '-thumb.jpg';
+    if (!is_dir(dirname($thumbFile))) { mkdir(dirname($thumbFile), 0775, true); }
+    [$code, $out] = runCmd([FFMPEG_BIN, '-y', '-ss', '1', '-i', $stored,
+        '-frames:v', '1', '-vf', "scale='min(400,iw)':-1", $thumbFile]);
     if ($code === 0 && is_file($thumbFile)) {
         $thumb = 'pages/' . $token . '-thumb.jpg';
     }
